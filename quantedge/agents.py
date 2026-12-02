@@ -78,6 +78,9 @@ def main():
         p.error("choose request export, response import or paid provider")
     if bool(a.openai_model)!=a.allow_paid_provider:
         p.error("paid provider requires explicit model and opt-in")
+    if not a.export_request:
+        from .admission import require_open
+        require_open()
     sources=(Source("baseline","Baseline research note","Compare registered price-pattern hypotheses under chronological validation and transaction costs."),)
     template=Plan.load(a.plan)
     if a.export_request:
@@ -86,8 +89,6 @@ def main():
         return
     from .provider_exchange import RecordedProvider
     if a.openai_model:
-        from .admission import require_open
-        require_open()
         from .provider_gateway import OpenAIProvider,UsageLedger
         provider=OpenAIProvider(UsageLedger(a.provider_ledger,a.openai_model),allow_paid=True)
     else:

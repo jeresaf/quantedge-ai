@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from quantedge.quant_math import moments,covariance,Costs,trade_summary,equity_summary
 from quantedge.market_data import ArchiveSpec,parse_archive
 from quantedge.bulk_data import collect
-from quantedge.research_lab import Hypothesis,decisions,evaluate,run_range
+from quantedge.research_lab import Hypothesis,decisions,evaluate,_run_range as run_range
 from test_market_data import fixture
 
 class QuantMathTests(unittest.TestCase):

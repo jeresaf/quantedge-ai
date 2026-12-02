@@ -110,6 +110,11 @@ def _evaluate(candles,hypothesis,costs,*,initial=D("10000"),allocation=D(".10"),
                 "benchmark_unadjusted_asset_return":bars[-1].close/bars[0].close-1}
 
 def run_range(root,symbol,interval,start,end,hypothesis,costs=Costs()):
+    from .admission import require_open
+    require_open()
+    return _run_range(root,symbol,interval,start,end,hypothesis,costs)
+
+def _run_range(root,symbol,interval,start,end,hypothesis,costs=Costs()):
     selection=pins(root,symbol,interval,start,end)
     report=evaluate(replay(root,symbol,interval,selection),hypothesis,costs)
     report["source_pins"]=selection

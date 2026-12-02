@@ -10,8 +10,7 @@ from .experiment_registry import digest
 from .ledger_review import hash_id
 
 EXPECTED=("economic","rotation","funding_flow")
-RESERVED_START=date(2025,2,1)
-RESERVED_END=date(2025,12,31)
+from .admission import RESERVED_START,RESERVED_END
 
 def catalog(path):
     path=Path(path)

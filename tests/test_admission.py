@@ -4,6 +4,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from contextlib import closing
 import unittest
+import subprocess
+import sys
+import os
 from quantedge.admission import AdmissionBlocked,protect_dates
 from quantedge.experiment_registry import Registry
 from quantedge import campaign,agents,edge_study,rotation_study,flow_study,predictive
@@ -46,6 +49,24 @@ class AdmissionTests(unittest.TestCase):
     def test_smoke_and_unregistered_cli_block_before_acquisition(self):
         for module in (campaign_smoke,edge_smoke,rotation_smoke,flow_smoke,multi_year_smoke,research_lab):
             with self.subTest(module=module.__name__),self.assertRaises(AdmissionBlocked): module.main()
+    def test_unregistered_range_and_real_cli_block(self):
+        with self.assertRaises(AdmissionBlocked):
+            research_lab.run_range(None,None,None,None,None,None)
+        root=Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as t:
+            env=dict(os.environ,PYTHONPATH=str(root))
+            for module,args in (("quantedge.edge_smoke",[]),
+                                ("quantedge.agents",["missing-plan.json","--openai-model","unused-model","--allow-paid-provider"]),
+                                ("quantedge.agents",["missing-plan.json","--response","missing-response.json"])):
+                r=subprocess.run([sys.executable,"-m",module,*args],cwd=t,env=env,capture_output=True,text=True,timeout=10)
+                self.assertNotEqual(r.returncode,0)
+                self.assertIn("RESEARCH_ADMISSION_BLOCKED",r.stderr)
+                self.assertEqual(list(Path(t).iterdir()),[])
+    def test_historical_workflows_are_manual_only(self):
+        root=Path(__file__).resolve().parents[1]/".github"/"workflows"
+        for name in ("research-campaign","economic-research","rotation","flow-research","multi-year"):
+            s=(root/(name+".yml")).read_text()
+            self.assertIn("on:\n  workflow_dispatch:\npermissions:",s)
     def test_reserved_dates_fail_before_access(self):
         a=date(2025,2,1);b=date(2025,12,31)
         protect_dates(date(2025,1,1),date(2025,1,31))

@@ -16,7 +16,7 @@ class EdgeStudyTests(unittest.TestCase):
     def test_new_families_causal(self):
         spec=ArchiveSpec("BTCUSDT","1h",date(2025,1,1))
         bars=list(parse_archive(spec,*fixture(spec)))
-        prices=[D(10)]*6+[D(20)]*6+[D(5)]*6+[D(20)]*6
+        prices=[D(10)]*6+[D(20)]*5+[D(21)]+[D(5)]*6+[D(20)]*6
         bars=[replace(b,open=p,close=p,high=p,low=p,volume=D(100) if i in (6,18) else D(1)) for i,(b,p) in enumerate(zip(bars,prices))]
         for family in ("vol_reversion","volume_breakout"):
             h=Hypothesis(family,4)

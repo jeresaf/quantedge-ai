@@ -1,0 +1,12 @@
+# Phases 02D/H and 03A/C/D — exploratory campaign candidate
+
+A strict JSON plan declares instrument, development and reserved holdout dates, finite candidates, chronological split, cost assumptions, bootstrap and trial budget. The runner captures verified development pins and source code hashes before claiming a campaign. No holdout dates are loaded by this runner. This is a logical restriction, not protected custody or global holdout isolation: other code can still read those archives, and a new plan can designate previously seen dates. No confirmatory claim or promotion is permitted.
+
+Each rolling fold trains/ranks candidates by in-sample marked-equity return, with deterministic tie-breaking, then evaluates only the selected candidate on a disjoint subsequent test block and repeats at 2x costs. Embargo of at least two bars. Fixed-cash resets and in-block warmup; no positions carried across fold boundaries. No fitted labels are used, so this is not a generic purged cross-validation implementation. Test windows do not overlap; training windows may overlap past tests as in rolling research. Cash is a reference, not a fully risk-matched benchmark.
+
+Every attempted evaluation is inserted before execution; success and failure outcomes are separate records. An interruption leaves an unresolved attempt, never a successful trial. A claimed campaign cannot be silently rerun. Budget is per exact plan/code/pins, not a global research budget; the SQLite file is trusted local storage, not tamper-proof or externally signed. Failed campaigns require explicit operator investigation rather than automatic retries.
+
+Circular moving-block percentile diagnostic on each test fold's bar returns (one-sided 95% bounds; no adjustment). No stationarity, adequate effective sample size or block-size validity is established. Holm adjustment is a tested utility for externally valid preregistered p-values; the campaign does NOT manufacture p-values from bootstrap percentiles or claim multiple-testing qualification. PBO/DSR, protected holdout authority, global experiment registry, risk-matched benchmarks, independent simulation, multi-year datasets and durable external custody remain open. All outputs EXPLORATORY_ONLY, promotion BLOCKED. No real or prospective paper order routes.
+
+Example: python -m quantedge.campaign examples/campaign-smoke.json
+The short example uses two historical days for plumbing only; no financial conclusions.

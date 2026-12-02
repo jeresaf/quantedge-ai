@@ -1,0 +1,37 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "1h",
+  "start": "2024-12-31",
+  "end": "2025-01-01",
+  "holdout_start": "2025-01-02",
+  "holdout_end": "2025-01-03",
+  "candidates": [
+    {
+      "family": "trend",
+      "window": 3,
+      "threshold": "0.02"
+    },
+    {
+      "family": "mean_reversion",
+      "window": 3,
+      "threshold": "0.02"
+    },
+    {
+      "family": "breakout",
+      "window": 3,
+      "threshold": "0.02"
+    }
+  ],
+  "train": 12,
+  "test": 12,
+  "embargo": 2,
+  "block": 2,
+  "draws": 200,
+  "seed": 7,
+  "costs": {
+    "fee_bps": "10",
+    "spread_bps": "4",
+    "slippage_bps": "5"
+  },
+  "budget": 10
+}

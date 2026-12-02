@@ -18,7 +18,7 @@ class Hypothesis:
     window: int
     threshold: D = D("0.02")
     def __post_init__(self):
-        if self.family not in ("trend","mean_reversion","breakout"):
+        if self.family not in ("trend","mean_reversion","breakout","vol_reversion","volume_breakout"):
             raise ValueError("unsupported family")
         if type(self.window) is not int or not 2<=self.window<=1000:
             raise ValueError("invalid lookback")
@@ -28,6 +28,7 @@ class Hypothesis:
 def decisions(candles,hypothesis):
     """Return target exposure from closed bars only. No future observations."""
     history=deque(maxlen=hypothesis.window)
+    volumes=deque(maxlen=hypothesis.window)
     holding=False
     for b in candles:
         with localcontext(Context(prec=40)):
@@ -38,13 +39,26 @@ def decisions(candles,hypothesis):
                 elif hypothesis.family=="mean_reversion":
                     if holding and b.close>=average: holding=False
                     elif not holding and b.close<average*(1-hypothesis.threshold): holding=True
+                elif hypothesis.family=="vol_reversion":
+                    sd=(sum((p-average)**2 for p in history)/len(history)).sqrt()
+                    if holding and b.close>=average: holding=False
+                    elif not holding and sd>0 and b.close<average-sd*2: holding=True
+                elif hypothesis.family=="volume_breakout":
+                    if holding and b.close<average: holding=False
+                    elif not holding and b.close>max(history) and sum(volumes)>0 and b.volume>sum(volumes)/len(volumes)*D("1.5"): holding=True
                 else:
                     if holding and b.close<average: holding=False
                     elif not holding and b.close>max(history): holding=True
         history.append(b.close)
+        if hypothesis.family=="volume_breakout":
+            if not isinstance(b.volume,D) or not b.volume.is_finite() or b.volume<0: raise ValueError("invalid volume")
+            volumes.append(b.volume)
         yield holding
 
 def evaluate(candles,hypothesis,costs=Costs(),*,initial=D("10000"),allocation=D(".10"),lag=2):
+    return _evaluate(candles,hypothesis,costs,initial=initial,allocation=allocation,lag=lag,signal_factory=decisions)
+
+def _evaluate(candles,hypothesis,costs,*,initial=D("10000"),allocation=D(".10"),lag=2,signal_factory):
     """Research-only single-instrument simulation; lag >=2 avoids same-boundary fills.
     Assumes fixed costs, open reference prices, no depth, no protective stops.
     Open holdings marked at close; closed round trips counted separately.
@@ -69,7 +83,8 @@ def evaluate(candles,hypothesis,costs=Costs(),*,initial=D("10000"),allocation=D(
             raise ValueError("noncontiguous or mixed replay")
         prev=b
     with localcontext(Context(prec=40)):
-        signals=list(decisions(bars,hypothesis))
+        signals=list(signal_factory(bars,hypothesis))
+        if len(signals)!=len(bars) or any(type(x) is not bool for x in signals): raise ValueError("invalid target series")
         cash=initial;qty=D(0);entry_cost=D(0);fees=D(0);closed=[];fills=[];curve=[]
         for i,b in enumerate(bars):
             target=signals[i-lag] if i>=lag else False
@@ -108,7 +123,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("symbol",choices=ASSETS);p.add_argument("interval",choices=INTERVALS)
     p.add_argument("start",type=date.fromisoformat);p.add_argument("end",type=date.fromisoformat)
-    p.add_argument("family",choices=("trend","mean_reversion","breakout"))
+    p.add_argument("family",choices=("trend","mean_reversion","breakout","vol_reversion","volume_breakout"))
     p.add_argument("--window",type=int,default=14);p.add_argument("--threshold",type=D,default=D(".02"))
     p.add_argument("--input",type=Path,default=Path("data/historical"))
     a=p.parse_args()

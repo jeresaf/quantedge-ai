@@ -100,10 +100,16 @@ def _checksum(checksum, name):
 
 def parse_archive(spec, payload, checksum):
     """Strict full UTC-day import. Missing or duplicate bars reject the entire dataset."""
+    return _parse_span(spec, payload, checksum, 1)
+
+
+def _parse_span(spec, payload, checksum, days):
+    if type(days) is not int or not 1 <= days <= 31:
+        raise ValueError('Invalid archive span')
     if len(payload) > MAX_BYTES or sha256(payload).hexdigest() != _checksum(checksum, spec.filename):
         raise ValueError('Archive digest mismatch or oversized payload')
     seconds = INTERVALS[spec.interval]
-    expected_count = 86400 // seconds
+    expected_count = days * 86400 // seconds
     midnight = datetime.combine(spec.day, datetime.min.time(), tzinfo=UTC)
     start = (midnight - EPOCH).days * 86400 * spec.unit
     rows = []
@@ -134,7 +140,7 @@ def parse_archive(spec, payload, checksum):
     except (BadZipFile, UnicodeError, csv.Error, RuntimeError, NotImplementedError) as exc:
         raise ValueError('Unreadable archive') from exc
     if len(rows) != expected_count:
-        raise ValueError('Incomplete UTC day')
+        raise ValueError('Incomplete UTC archive span')
     return tuple(rows)
 
 

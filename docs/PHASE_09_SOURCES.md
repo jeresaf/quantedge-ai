@@ -7,3 +7,6 @@ Settled USD-M funding archive candidate uses public data.binance.vision monthly 
 Reference: Binance public data https://github.com/binance/binance-public-data and funding history documentation https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History. Archive header assumption verified only by successful source smoke, not by the REST schema.
 
 No actual AI model calls, OI, statistical confirmation, independently protected holdout, or execution authority in this batch.
+
+## Source qualification remediation
+Initial hosted run 46934921467 accepted 41 BTC spot months (29,976 candles), rejected seven months (February, March, April, August, September, December 2021 and March 2023), and stopped on a funding decimal-format error. This confirms continuous four-year coverage is blocked. Funding parser accepts bounded scientific notation in addition to ordinary signed decimals (exponent and scale capped at 18, magnitude at 1); no rounding or timestamp repair. Inventory now completes both spot inventories before funding acquisition, and records funding format errors per instrument. Unit-test precision matches the fixed 40-digit arithmetic context. The new candidate remains subject to hosted qualification.

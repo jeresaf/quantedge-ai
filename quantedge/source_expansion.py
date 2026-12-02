@@ -40,7 +40,14 @@ def main():
         print(canonical({"status":"SOURCE_INVENTORY_ONLY","symbol":s,"requested":report["requested"],"verified":report["verified"],
                          "candles":report["candles"],"strict_continuity":report["strict_continuity"],
                          "rejections":[r for r in report["months"] if r["status"]!="VERIFIED"],"manifest_sha256":digest(report)}),flush=True)
-        spec=FundingMonth(s,SMOKE);identity,m=acquire(funding,spec)
+    failures=[]
+    for s in ASSETS:
+        spec=FundingMonth(s,SMOKE)
+        try: identity,m=acquire(funding,spec)
+        except ValueError as exc:
+            error={"status":"FUNDING_SOURCE_REJECTED","symbol":s,"error":str(exc)}
+            (out/(s+"-funding-error.json")).write_text(canonical(error)+"\n")
+            print(canonical(error),flush=True);failures.append(s);continue
         events=funding_verify(funding,spec,identity)
         pins=selection(spot,s,"1h",SMOKE,SMOKE)
         joined=tuple(features(replay(spot,s,"1h",pins),events))
@@ -52,5 +59,6 @@ def main():
                 "feature_sha256":digest(joined),"holdout_accessed":False,"promotion":"BLOCKED"}
         (out/(s+"-funding.json")).write_text(canonical(result)+"\n")
         print(canonical(result),flush=True)
+    if failures: raise ValueError("funding qualification failed: "+",".join(failures))
     print(canonical({"status":"INVENTORY_COMPLETE","holdout_accessed":False,"promotion":"BLOCKED"}),flush=True)
 if __name__=="__main__": main()

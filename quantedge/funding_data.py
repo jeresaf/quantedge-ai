@@ -63,10 +63,14 @@ def parse(spec,payload,checksum):
                     hours=_integer(row[1])
                     if not start<=t<end or (rows and t<=rows[-1].event_time) or hours not in (1,2,4,8):
                         raise ValueError("funding event time or interval invalid")
-                    if len(row[2])>40 or not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?",row[2]):
-                        raise ValueError("invalid signed funding rate")
+                    # Scientific notation appears in provider CSV. Accept it
+                    # only with bounded exponent, scale and numeric magnitude.
+                    match=re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?(?:[eE]([+-]?[0-9]{1,2}))?",row[2])
+                    if len(row[2])>40 or not match or (match[1] is not None and not -18<=int(match[1])<=18):
+                        raise ValueError(f"{spec.filename}: invalid funding decimal at row {len(rows)+2}")
                     rate=D(row[2])
-                    if abs(rate)>D(1): raise ValueError("funding rate outside safety bound")
+                    if not -18<=rate.as_tuple().exponent<=18 or abs(rate)>D(1):
+                        raise ValueError("funding rate outside scale or magnitude bound")
                     rows.append(Funding(spec.symbol,t,hours,rate))
     except (BadZipFile,UnicodeError,csv.Error,OverflowError,RuntimeError,NotImplementedError) as exc:
         raise ValueError("unreadable funding archive") from exc

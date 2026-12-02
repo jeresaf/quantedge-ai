@@ -27,6 +27,8 @@ class FundingTests(unittest.TestCase):
     def test_signed_rate_and_custody(self):
         s=FundingMonth("BTCUSDT",DAY);raw,check=source(s)
         self.assertEqual(parse(s,raw,check)[0].rate,D("-.0001"))
+        scientific=source(s,[(int(START.timestamp()*1000),8,"-1.25E-5")])
+        self.assertEqual(parse(s,*scientific)[0].rate,D("-0.0000125"))
         with TemporaryDirectory() as t:
             def fetch(url,limit):
                 return check if url.endswith(".CHECKSUM") else raw
@@ -39,7 +41,7 @@ class FundingTests(unittest.TestCase):
         s=FundingMonth("BTCUSDT",DAY)
         timestamp=int(START.timestamp()*1000)
         for rows in ([(timestamp,8,"NaN")],[(timestamp,3,".1")],[(timestamp,8,"0.1")]*2,
-                     [(timestamp-1,8,"0.1")],[(timestamp,8,"1e-4")],[]):
+                     [(timestamp-1,8,"0.1")],[(timestamp,8,"1e-99")],[(timestamp,8,"1e99")],[]):
             with self.assertRaises(ValueError): parse(s,*source(s,rows))
         with self.assertRaises(ValueError): parse(s,*source(s,header="wrong"))
     def test_asof_and_stale(self):

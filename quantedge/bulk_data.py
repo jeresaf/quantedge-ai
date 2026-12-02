@@ -77,8 +77,6 @@ def acquire(spec, fetch, attempts, sleep):
 
 
 def collect(symbol, interval, start, end, root, *, attempts=3, fetch=download, sleep=time.sleep):
-    from .admission import protect_dates
-    protect_dates(start,end)
     """Inclusive UTC range. Successfully committed days resume with full custody checks.
 
     No partial collection is marked complete. A pinned day cannot silently change versions.
@@ -91,6 +89,8 @@ def collect(symbol, interval, start, end, root, *, attempts=3, fetch=download, s
     if type(attempts) is not int or not 1 <= attempts <= 5:
         raise ValueError('Attempts must be between 1 and 5')
     ArchiveSpec(symbol, interval, start)
+    from .admission import protect_dates
+    protect_dates(start,end)
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(root / 'catalog.sqlite3', timeout=30)

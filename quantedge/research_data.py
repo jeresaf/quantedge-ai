@@ -26,13 +26,13 @@ def _json(value):
 
 
 def pins(root, symbol, interval, start, end):
-    from .admission import protect_dates
-    protect_dates(start,end)
     if type(start) is not date or type(end) is not date or not 0 <= (end-start).days < MAX_DAYS:
         raise ValueError('Invalid replay range')
     ArchiveSpec(symbol, interval, start)
     if end >= datetime.now(UTC).date():
         raise ValueError('Only completed UTC days may be replayed')
+    from .admission import protect_dates
+    protect_dates(start,end)
     catalog = Path(root) / 'catalog.sqlite3'
     if catalog.is_symlink() or not catalog.is_file():
         raise ValueError('Missing or unsafe catalog')

@@ -87,14 +87,14 @@ def retain(root,spec,raw,check):
     return identity
 
 def months(symbol,interval,start,end):
-    from .admission import protect_dates
-    protect_dates(start,next_month(end)-timedelta(days=1))
     Month(symbol,interval,start);Month(symbol,interval,end)
     if start>end or next_month(end)>datetime.now(UTC).date(): raise ValueError("invalid monthly range")
     out=[];d=start
     while d<=end:
         if len(out)>=60: raise ValueError("monthly range exceeds 60 months")
         out.append(Month(symbol,interval,d));d=next_month(d)
+    from .admission import protect_dates
+    protect_dates(start,next_month(end)-timedelta(days=1))
     return tuple(out)
 
 def collect(root,symbol,interval,start,end,*,fetch=download_month,sleep=time.sleep):

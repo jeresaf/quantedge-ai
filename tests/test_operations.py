@@ -10,7 +10,7 @@ from quantedge.feed_health import feed_health
 from quantedge.campaign import Plan,run
 from quantedge.research_lab import Hypothesis
 from quantedge.quant_math import Costs
-from quantedge.experiment_registry import Registry
+from fixture_registry import Registry
 from quantedge.bulk_data import collect
 from quantedge.stream_data import Journal
 from test_market_data import fixture

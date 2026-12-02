@@ -9,7 +9,7 @@ import json
 import unittest
 
 from quantedge.validation import folds,block_interval,holm
-from quantedge.experiment_registry import Registry
+from fixture_registry import Registry
 from quantedge.campaign import Plan,run
 from quantedge.research_lab import Hypothesis
 from quantedge.quant_math import Costs

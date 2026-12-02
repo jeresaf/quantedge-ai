@@ -13,7 +13,8 @@ from quantedge.provider_exchange import RecordedProvider
 from quantedge.campaign import Plan
 from quantedge.research_lab import Hypothesis
 from quantedge.quant_math import Costs
-from quantedge.experiment_registry import Registry,canonical,digest
+from fixture_registry import Registry
+from quantedge.experiment_registry import canonical,digest
 from quantedge.agent_audit import Audit
 from quantedge.bulk_data import collect
 from test_market_data import fixture

@@ -4,7 +4,8 @@ from tempfile import TemporaryDirectory
 from contextlib import closing
 import json
 import unittest
-from quantedge.experiment_registry import Registry,digest
+from fixture_registry import Registry
+from quantedge.experiment_registry import digest
 from quantedge.ledger_review import review
 from quantedge.research_program import catalog,assess
 

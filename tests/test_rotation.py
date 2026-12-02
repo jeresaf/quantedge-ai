@@ -9,7 +9,7 @@ from quantedge.rotation import SYMBOLS,targets,simulate,transitions,randomized,b
 from quantedge.rotation_study import compare,BUDGET
 from quantedge.market_data import ArchiveSpec,parse_archive
 from quantedge.quant_math import Costs
-from quantedge.experiment_registry import Registry
+from fixture_registry import Registry
 from quantedge.monthly_data import collect
 from test_market_data import fixture
 from test_monthly_predictive import fixture as monthly_fixture

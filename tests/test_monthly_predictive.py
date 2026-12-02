@@ -9,7 +9,7 @@ from decimal import Decimal as D
 import unittest
 from quantedge.monthly_data import Month,collect,selection,replay,verify
 from quantedge.predictive import examples,split,fit,evaluate,registered,registered_segments
-from quantedge.experiment_registry import Registry
+from fixture_registry import Registry
 
 def fixture(spec,change=lambda x:x):
     start=int(datetime.combine(spec.day,datetime.min.time(),tzinfo=timezone.utc).timestamp())*spec.unit

@@ -9,7 +9,7 @@ from quantedge.flow_study import signals,paired,compare,BUDGET,FAMILY
 from quantedge.funding_data import Funding,FundingMonth,acquire
 from quantedge.market_data import ArchiveSpec,parse_archive
 from quantedge.monthly_data import collect
-from quantedge.experiment_registry import Registry
+from fixture_registry import Registry
 from quantedge.coverage_segments import segments
 from test_market_data import fixture
 from test_monthly_predictive import fixture as monthly_fixture

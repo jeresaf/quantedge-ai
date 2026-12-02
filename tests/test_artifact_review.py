@@ -4,7 +4,8 @@ from zipfile import ZipFile
 from hashlib import sha256
 import unittest
 from quantedge.artifact_review import verify_zip
-from quantedge.experiment_registry import Registry,canonical,digest
+from fixture_registry import Registry
+from quantedge.experiment_registry import canonical,digest
 
 class ArtifactTests(unittest.TestCase):
     def test_exact_report_and_ledger_binding(self):

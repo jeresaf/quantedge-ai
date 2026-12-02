@@ -5,7 +5,8 @@ from dataclasses import replace
 from contextlib import closing
 import unittest
 
-from quantedge.experiment_registry import Registry,digest
+from fixture_registry import Registry
+from quantedge.experiment_registry import digest
 from quantedge.research_report import describe
 from quantedge.campaign import Plan,run
 from quantedge.research_lab import Hypothesis

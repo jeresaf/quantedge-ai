@@ -57,7 +57,11 @@ class Registry:
         db=sqlite3.connect(self.path,timeout=30)
         db.execute("PRAGMA foreign_keys=ON")
         return db
+    def require_admission(self):
+        from .admission import require_open
+        require_open()
     def register(self,plan,budget,*,scope=None,scopes=None):
+        self.require_admission()
         if type(budget) is not int or not 1<=budget<=2000:
             raise ValueError("invalid trial budget")
         spec={"plan":plan,"budget":budget}
@@ -96,6 +100,7 @@ class Registry:
                     raise ValueError("joint reservation custody mismatch")
         return identity
     def claim(self,identity):
+        self.require_admission()
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT 1 FROM campaign WHERE id=?",(identity,)).fetchone():
@@ -104,6 +109,7 @@ class Registry:
                 raise ValueError("campaign already started; no silent reruns")
             db.execute("INSERT INTO campaign_start VALUES (?,?)",(identity,now()))
     def begin(self,identity,label,inputs):
+        self.require_admission()
         if not isinstance(label,str) or not label:
             raise ValueError("invalid trial label")
         with closing(self.connect()) as db,db:

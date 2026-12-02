@@ -11,6 +11,7 @@ from .market_data import INTERVALS
 from .validation import folds
 
 MAX_OUTPUT=16384
+MAX_REQUEST=131072
 FAMILIES=("trend","mean_reversion","breakout")
 ROLES=("SCOUT","ARCHITECT","QUANT","SKEPTIC","BUILDER","RISK_GUARDIAN")
 CAPABILITIES={"SCOUT":("propose",),"ARCHITECT":("compile",),"QUANT":("evaluate",),
@@ -30,8 +31,8 @@ def unique(items):
         result[k]=v
     return result
 
-def parse(raw):
-    if not isinstance(raw,str) or len(raw.encode("utf-8"))>MAX_OUTPUT: raise ValueError("invalid provider output size")
+def parse(raw,limit=MAX_OUTPUT):
+    if not isinstance(raw,str) or len(raw.encode("utf-8"))>limit: raise ValueError("invalid provider output size")
     try:
         return json.loads(raw,object_pairs_hook=unique,parse_constant=lambda x:(_ for _ in ()).throw(ValueError("nonfinite JSON")))
     except (RecursionError,UnicodeError) as e: raise ValueError("invalid JSON") from e
@@ -103,7 +104,7 @@ def compile_plan(template,items):
 class FixtureProvider:
     """Deterministic offline contract fixture, not an AI model."""
     def propose(self,request):
-        data=parse(request)
+        data=parse(request,MAX_REQUEST)
         return canonical({"proposals":[dict(h,rationale="Test the registered price-pattern hypothesis.",
                           falsifier="Reject if later net returns or cost stress fail.",
                           source_ids=[data["sources"][0]["source_id"]]) for h in data["allowed_candidates"]]})

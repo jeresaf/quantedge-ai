@@ -2,7 +2,7 @@
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
-from datetime import datetime,timezone
+from datetime import date,datetime,timezone
 import json
 import sqlite3
 
@@ -23,6 +23,9 @@ class Registry:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS campaign(
               id TEXT PRIMARY KEY, plan TEXT NOT NULL, budget INTEGER NOT NULL, registered_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS reservation(
+              campaign_id TEXT PRIMARY KEY REFERENCES campaign(id), symbol TEXT NOT NULL,
+              dev_start TEXT NOT NULL, dev_end TEXT NOT NULL, hold_start TEXT NOT NULL, hold_end TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS campaign_start(
               campaign_id TEXT PRIMARY KEY REFERENCES campaign(id), started_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS attempt(
@@ -41,15 +44,32 @@ class Registry:
         db=sqlite3.connect(self.path,timeout=30)
         db.execute("PRAGMA foreign_keys=ON")
         return db
-    def register(self,plan,budget):
+    def register(self,plan,budget,*,scope=None):
         if type(budget) is not int or not 1<=budget<=2000:
             raise ValueError("invalid trial budget")
         spec={"plan":plan,"budget":budget}
+        if scope is not None:
+            if (not isinstance(scope,tuple) or len(scope)!=5 or scope[0] not in ("BTCUSDT","ETHUSDT")
+                or any(type(x) is not date for x in scope[1:]) or not scope[1]<=scope[2]<scope[3]<=scope[4]):
+                raise ValueError("invalid holdout reservation")
+            scope=(scope[0],*(d.isoformat() for d in scope[1:]))
+            spec["reservation"]=scope
         identity=digest(spec)
         with closing(self.connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            if scope is not None:
+                symbol,ds,de,hs,he=scope
+                for old_id,ods,ode,ohs,ohe in db.execute("SELECT campaign_id,dev_start,dev_end,hold_start,hold_end FROM reservation WHERE symbol=?",(symbol,)):
+                    if old_id==identity: continue
+                    if ds<=ohe and ohs<=de or hs<=ode and ods<=he or hs<=ohe and ohs<=he:
+                        raise ValueError("holdout reservation conflict")
             db.execute("INSERT OR IGNORE INTO campaign VALUES (?,?,?,?)",(identity,canonical(plan),budget,now()))
             if db.execute("SELECT plan,budget FROM campaign WHERE id=?",(identity,)).fetchone()!=(canonical(plan),budget):
                 raise ValueError("campaign custody mismatch")
+            if scope is not None:
+                db.execute("INSERT OR IGNORE INTO reservation VALUES (?,?,?,?,?,?)",(identity,*scope))
+                if db.execute("SELECT symbol,dev_start,dev_end,hold_start,hold_end FROM reservation WHERE campaign_id=?",(identity,)).fetchone()!=scope:
+                    raise ValueError("reservation custody mismatch")
         return identity
     def claim(self,identity):
         with closing(self.connect()) as db,db:
@@ -78,6 +98,9 @@ class Registry:
     def finish(self,identity,seq,status,payload):
         if status not in ("OK","FAILED"): raise ValueError("invalid status")
         with closing(self.connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM campaign_end WHERE campaign_id=?",(identity,)).fetchone():
+                raise ValueError("campaign finalized")
             db.execute("INSERT INTO outcome VALUES (?,?,?,?,?,?)",(identity,seq,status,canonical(payload),digest(payload),now()))
     def close(self,identity,status,payload):
         if status not in ("COMPLETE","FAILED"): raise ValueError("invalid status")
@@ -91,6 +114,12 @@ class Registry:
             db.execute("INSERT INTO campaign_end VALUES (?,?,?,?,?)",(identity,status,canonical(payload),digest(payload),now()))
     def inspect(self,identity):
         with closing(self.connect()) as db:
+            plan=db.execute("SELECT plan,budget FROM campaign WHERE id=?",(identity,)).fetchone()
+            if not plan: raise ValueError("unknown campaign")
+            scope=db.execute("SELECT symbol,dev_start,dev_end,hold_start,hold_end FROM reservation WHERE campaign_id=?",(identity,)).fetchone()
+            spec={"plan":json.loads(plan[0]),"budget":plan[1]}
+            if scope is not None: spec["reservation"]=scope
+            if digest(spec)!=identity: raise ValueError("campaign specification digest mismatch")
             rows=db.execute("SELECT a.seq,a.label,a.input,o.status,o.payload,o.digest FROM attempt a LEFT JOIN outcome o ON a.campaign_id=o.campaign_id AND a.seq=o.seq WHERE a.campaign_id=? ORDER BY a.seq",(identity,)).fetchall()
             end=db.execute("SELECT status,payload,digest FROM campaign_end WHERE campaign_id=?",(identity,)).fetchone()
         trials=[]

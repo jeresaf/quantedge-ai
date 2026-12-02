@@ -87,12 +87,12 @@ def _trial(reg,identity,label,bars,h,costs,split):
     seq=reg.begin(identity,label,{"hypothesis":asdict(h),"costs":asdict(costs),"split":split})
     try:
         r=evaluate(bars,h,costs)
-        # Retain all metrics and fills; not just the winning parameter setting.
-        reg.finish(identity,seq,"OK",r)
-        return r
     except Exception as exc:
         reg.finish(identity,seq,"FAILED",{"type":type(exc).__name__,"error":str(exc)})
         raise
+    # Retain all metrics and fills; not just the winning parameter setting.
+    reg.finish(identity,seq,"OK",r)
+    return r
 
 def run(plan,root,registry):
     selection=pins(root,plan.symbol,plan.interval,plan.start,plan.end)
@@ -102,9 +102,9 @@ def run(plan,root,registry):
     if required>plan.budget: raise ValueError("preregistered trial budget too small")
     spec={"implementation":IMPLEMENTATION,"code_sha256":_implementation(),"plan":asdict(plan),
           "development_pins":selection,"splits":[asdict(f) for f in splits],"required_attempts":required,
-          "holdout_policy":"NOT_ACCESSED_BY_RUNNER; NOT_SECURITY_ISOLATED"}
+          "holdout_policy":"RESERVED_IN_LOCAL_REGISTRY; NOT_SECURITY_ISOLATED"}
     reg=registry
-    identity=reg.register(spec,plan.budget)
+    identity=reg.register(spec,plan.budget,scope=(plan.symbol,plan.start,plan.end,plan.holdout_start,plan.holdout_end))
     reg.claim(identity)
     try:
         bars=tuple(replay(root,plan.symbol,plan.interval,selection))

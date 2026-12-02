@@ -1,3 +1,4 @@
+from contextlib import closing
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
@@ -49,6 +50,31 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(r.inspect(i)["trials"][0]["status"],"FAILED")
             with self.assertRaises(ValueError): r.begin(i,"extra",{})
 
+    def test_reservation_conflicts(self):
+        d=date.fromisoformat
+        with TemporaryDirectory() as t:
+            r=Registry(Path(t)/"registry.sqlite3")
+            scope=("BTCUSDT",d("2024-12-01"),d("2024-12-31"),d("2025-01-01"),d("2025-01-31"))
+            i=r.register({"plan":"one"},2,scope=scope)
+            self.assertEqual(r.register({"plan":"one"},2,scope=scope),i)
+            for other in (
+                ("BTCUSDT",d("2025-01-01"),d("2025-01-31"),d("2025-02-01"),d("2025-02-28")),
+                ("BTCUSDT",d("2024-11-01"),d("2024-11-30"),d("2024-12-01"),d("2024-12-31")),
+                ("BTCUSDT",d("2024-11-01"),d("2024-11-30"),d("2025-01-15"),d("2025-02-01"))):
+                with self.assertRaisesRegex(ValueError,"reservation conflict"):
+                    r.register({"plan":"two"},2,scope=other)
+            self.assertNotEqual(r.register({"plan":"two"},2,scope=("ETHUSDT",*scope[1:])),i)
+    def test_finalization_and_tamper(self):
+        with TemporaryDirectory() as t:
+            r=Registry(Path(t)/"registry.sqlite3")
+            i=r.register({"plan":"one"},2);r.claim(i)
+            n=r.begin(i,"trial",{});r.close(i,"FAILED",{})
+            with self.assertRaises(ValueError): r.finish(i,n,"OK",{})
+            with closing(r.connect()) as db,db:
+                db.execute("UPDATE campaign SET budget=9 WHERE id=?",(i,))
+            with self.assertRaisesRegex(ValueError,"specification digest"):
+                r.inspect(i)
+
 class CampaignTests(unittest.TestCase):
     def plan(self):
         return Plan("BTCUSDT","1h",date(2024,12,31),date(2025,1,1),date(2025,1,2),date(2025,1,3),
@@ -75,7 +101,7 @@ class CampaignTests(unittest.TestCase):
             root,reg=self.prepare(t)
             with patch("quantedge.campaign.evaluate",side_effect=ValueError("synthetic error")):
                 with self.assertRaisesRegex(ValueError,"synthetic error"): run(self.plan(),root,reg)
-            with reg.connect() as db:
+            with closing(reg.connect()) as db:
                 identity=db.execute("SELECT id FROM campaign").fetchone()[0]
             saved=reg.inspect(identity)
             self.assertEqual(saved["status"],"FAILED")

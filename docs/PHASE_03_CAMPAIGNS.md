@@ -10,3 +10,6 @@ Circular moving-block percentile diagnostic on each test fold's bar returns (one
 
 Example: python -m quantedge.campaign examples/campaign-smoke.json
 The short example uses two historical days for plumbing only; no financial conclusions.
+
+## Reservation and bounded historical qualification
+The local registry now transactionally reserves holdout date intervals by symbol across timeframes for campaign-runner calls. New development windows cannot overlap prior reserved holdouts; new holdouts cannot overlap prior development or reserved holdout intervals. Reservations survive failure. Generic registry operations or direct archive access are not an authorization boundary; separate storage, independent holdout release and a cross-registry global budget remain open. A second workflow attempts seven completed days per BTC/ETH, two rolling folds each, ten evaluations each, and logs only source IDs, campaign IDs, report digest and counts. The temporary runner does not retain raw data or full research outputs after execution; this is a plumbing smoke, not statistical power or a profitability claim. No live stream soak or multi-year acquisition in this batch.

@@ -120,6 +120,8 @@ def run_range(root,symbol,interval,start,end,hypothesis,costs=Costs()):
     return report
 
 def main():
+    from .admission import require_open
+    require_open()
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("symbol",choices=ASSETS);p.add_argument("interval",choices=INTERVALS)
     p.add_argument("start",type=date.fromisoformat);p.add_argument("end",type=date.fromisoformat)

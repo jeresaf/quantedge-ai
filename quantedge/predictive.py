@@ -86,6 +86,7 @@ def registered(root,symbol,start,end,boundary,holdout_start,holdout_end,registry
     return registered_segments(root,symbol,((start,end),),(),boundary,holdout_start,holdout_end,registry)
 
 def registered_segments(root,symbol,segments,exclusions,boundary,holdout_start,holdout_end,registry):
+    registry.require_admission()
     """Explicit complete-month segments and rejected-month reasons. Never bridge gaps."""
     from .monthly_data import months
     if not isinstance(segments,tuple) or not segments or not isinstance(exclusions,tuple):

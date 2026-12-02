@@ -47,6 +47,7 @@ def compact(r):
                 "bar_returns_sha256":digest(returns),"full_result_sha256":digest(r)}
 
 def compare(root,symbol,train_start,train_end,test_start,test_end,holdout_start,holdout_end,reg,*,candidates=CANDIDATES,seeds=SEEDS):
+    reg.require_admission()
     if next_month(train_end)!=test_start or next_month(test_end)>holdout_start or not train_start<=train_end<test_start<=test_end<holdout_start<=holdout_end:
         raise ValueError("invalid exploratory split")
     if tuple(candidates)!=CANDIDATES or tuple(seeds)!=SEEDS: raise ValueError("fixed family and control seeds required")

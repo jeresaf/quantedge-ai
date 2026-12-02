@@ -22,6 +22,7 @@ def request_for(template,sources):
     return request
 
 def execute(template,root,registry,audit,provider,sources,*,provider_id="fixture-v1"):
+    registry.require_admission()
     if not isinstance(provider_id,str) or not 1<=len(provider_id)<=100: raise ValueError("invalid provider identity")
     request=request_for(template,sources)
     task={"schema":1,"operator_plan":asdict(template),"provider":provider_id,"request_sha256":digest(request),
@@ -85,6 +86,8 @@ def main():
         return
     from .provider_exchange import RecordedProvider
     if a.openai_model:
+        from .admission import require_open
+        require_open()
         from .provider_gateway import OpenAIProvider,UsageLedger
         provider=OpenAIProvider(UsageLedger(a.provider_ledger,a.openai_model),allow_paid=True)
     else:

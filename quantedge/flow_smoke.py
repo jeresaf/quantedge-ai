@@ -7,6 +7,8 @@ from .flow_study import compare,BUDGET
 from .experiment_registry import Registry,canonical,digest
 
 def main():
+    from .admission import require_open
+    require_open()
     out=Path("data/flow-study");out.mkdir(parents=True,exist_ok=True)
     spot=out/"spot";funding=out/"funding";reg=Registry(out/"experiment.sqlite3")
     start=date(2023,4,1);end=date(2024,12,1)

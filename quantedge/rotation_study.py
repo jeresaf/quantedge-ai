@@ -11,6 +11,7 @@ from .experiment_registry import digest
 BUDGET=len(FAMILY)*3+2+len(SEEDS)*2
 
 def compare(root,reg,start,train_end,test_start,end,holdout_start,holdout_end):
+    reg.require_admission()
     if not start<=train_end<test_start<=end<holdout_start<=holdout_end or next_month(train_end)!=test_start or next_month(end)>holdout_start:
         raise ValueError("invalid chronological scope")
     train={s:selection(root,s,"1h",start,train_end) for s in SYMBOLS}

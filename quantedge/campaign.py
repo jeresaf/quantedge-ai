@@ -95,6 +95,7 @@ def _trial(reg,identity,label,bars,h,costs,split):
     return r
 
 def run(plan,root,registry):
+    registry.require_admission()
     selection=pins(root,plan.symbol,plan.interval,plan.start,plan.end)
     n=len(selection)*86400//INTERVALS[plan.interval]
     splits=folds(n,plan.train,plan.test,plan.embargo)

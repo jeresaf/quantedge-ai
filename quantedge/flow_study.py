@@ -57,6 +57,7 @@ def paired(a,b):
                 "difference_sha256":digest(d)}
     
 def compare(spot,funding,reg,symbol,start,train_end,test_start,end,holdout_start,holdout_end,funding_pins):
+    reg.require_admission()
     if not start<=train_end<test_start<=end<holdout_start<=holdout_end or next_month(train_end)!=test_start or next_month(end)>holdout_start:
         raise ValueError("invalid chronology")
     tr=selection(spot,symbol,"1h",start,train_end);te=selection(spot,symbol,"1h",test_start,end)

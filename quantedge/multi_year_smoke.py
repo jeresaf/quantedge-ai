@@ -13,6 +13,8 @@ EXPECTED={"BTCUSDT":1679661581646,"ETHUSDT":1679661583061}
 EXCLUDED=date(2023,3,1)
 
 def main():
+    from .admission import require_open
+    require_open()
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--strict",action="store_true")
     args=p.parse_args()
     a=date(2023,1,1);b=date(2024,12,1);boundary=date(2024,1,1)

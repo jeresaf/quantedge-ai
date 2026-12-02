@@ -7,6 +7,8 @@ from .edge_study import compare,BUDGET
 from .experiment_registry import Registry,canonical,digest
 
 def main():
+    from .admission import require_open
+    require_open()
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output",type=Path,default=Path("data/edge-study"))
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)

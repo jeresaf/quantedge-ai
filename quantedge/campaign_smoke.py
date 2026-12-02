@@ -21,6 +21,8 @@ from .paper_replay import run_replay
 from .historical_runtime import run_history
 
 def main():
+    from .admission import require_open
+    require_open()
     template=Plan.load("examples/campaign-real-smoke.json")
     with TemporaryDirectory() as temp:
         root=Path(temp)/"history";reg=Registry(Path(temp)/"registry.sqlite3")

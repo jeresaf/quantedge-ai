@@ -16,11 +16,14 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 class Registry:
-    def __init__(self,path):
+    def __init__(self,path,*,total_budget=2000):
+        if type(total_budget) is not int or not 1<=total_budget<=100000:
+            raise ValueError("invalid registry lifetime budget")
         self.path=Path(path)
         self.path.parent.mkdir(parents=True,exist_ok=True)
         with closing(self.connect()) as db,db:
             db.executescript("""
+            CREATE TABLE IF NOT EXISTS budget_policy(singleton INTEGER PRIMARY KEY CHECK(singleton=1), ceiling INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS campaign(
               id TEXT PRIMARY KEY, plan TEXT NOT NULL, budget INTEGER NOT NULL, registered_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS reservation(
@@ -40,6 +43,12 @@ class Registry:
               campaign_id TEXT PRIMARY KEY REFERENCES campaign(id), status TEXT NOT NULL CHECK(status IN ('COMPLETE','FAILED')),
               payload TEXT NOT NULL, digest TEXT NOT NULL, ended_at TEXT NOT NULL);
             """)
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT OR IGNORE INTO budget_policy VALUES (1,?)",(total_budget,))
+            if db.execute("SELECT ceiling FROM budget_policy WHERE singleton=1").fetchone()!=(total_budget,):
+                raise ValueError("registry budget cannot be silently changed")
+            if db.execute("SELECT count(*) FROM attempt").fetchone()[0]>total_budget:
+                raise ValueError("existing attempts exceed budget")
     def connect(self):
         db=sqlite3.connect(self.path,timeout=30)
         db.execute("PRAGMA foreign_keys=ON")
@@ -90,6 +99,9 @@ class Registry:
             count=db.execute("SELECT count(*) FROM attempt WHERE campaign_id=?",(identity,)).fetchone()[0]
             if count>=budget:
                 raise ValueError("trial budget exhausted")
+            ceiling=db.execute("SELECT ceiling FROM budget_policy WHERE singleton=1").fetchone()[0]
+            if db.execute("SELECT count(*) FROM attempt").fetchone()[0]>=ceiling:
+                raise ValueError("registry lifetime trial budget exhausted")
             if db.execute("SELECT 1 FROM attempt WHERE campaign_id=? AND label=?",(identity,label)).fetchone():
                 raise ValueError("duplicate trial label")
             seq=count+1

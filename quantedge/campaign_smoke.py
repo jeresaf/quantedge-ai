@@ -11,6 +11,7 @@ from .agent_audit import Audit
 from .agent_contracts import Source,FixtureProvider
 from .experiment_registry import Registry,digest
 from .research_report import describe
+from .paper_replay import run_replay
 
 def main():
     template=Plan.load("examples/campaign-real-smoke.json")
@@ -33,6 +34,8 @@ def main():
             diagnostic=describe(reg,report["campaign_id"])
             if diagnostic["promotion"]!="BLOCKED" or diagnostic["additional_backtests"]!=0 or len(diagnostic["folds"])!=2:
                 raise RuntimeError("diagnostic plumbing failed")
+            paper=run_replay(root,symbol,plan.interval,plan.start,plan.end,Path(temp)/(symbol+"-paper.sqlite3"))
+            print(json.dumps(paper,sort_keys=True),flush=True)
             print(json.dumps({"agent_task_id":artifact["task_id"],"agent_artifact_sha256":artifact["artifact_sha256"],"agent_stages":len(chain),"provider":"DETERMINISTIC_FIXTURE","diagnostic_report_sha256":diagnostic["report_sha256"],"symbol":symbol,"days":len(acquired["days"]),"hourly_bars":len(acquired["days"])*24,
                 "source_pins":[x["dataset_id"] for x in acquired["days"]],"folds":len(report["folds"]),
                 "attempts":len(saved["trials"]),"campaign_id":report["campaign_id"],"summary_sha256":digest(report),

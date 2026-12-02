@@ -70,6 +70,37 @@ class PaperTests(unittest.TestCase):
             with self.assertRaises(ValueError): b.apply(command,"bad")
         self.assertEqual(b.last_end,START+timedelta(hours=1))
 
+    def test_daily_and_weekly_latches(self):
+        b=Book(policy())
+        b.apply(bar(0),"b0");b.apply(order("BUY","10"),"buy")
+        b.apply(bar(1),"b1");b.apply(bar(2),"b2")
+        r=b.apply(bar(3,"89"),"b3")["state"]
+        self.assertTrue(r["daily_blocked"]);self.assertFalse(r["weekly_blocked"])
+        self.assertEqual(b.apply(order("BUY","1"),"blocked")["result"]["reason"],"PERIOD_LOSS_LIMIT")
+        # Recovery intraday does not unlock; next UTC day does.
+        for i in range(4,24): b.apply(bar(i,"89"),"b"+str(i))
+        self.assertTrue(b.day_blocked)
+        b.apply(bar(24,"89"),"b24")
+        self.assertFalse(b.day_blocked)
+        self.assertEqual(b.apply(order("BUY","1"),"newday")["result"]["status"],"ACCEPTED")
+        b.apply(bar(25,"60"),"b25")
+        self.assertTrue(b.week_blocked);self.assertTrue(b.day_blocked)
+        self.assertEqual(b.order.status,"CANCELED")
+        for i in range(26,120): b.apply(bar(i,"60"),"b"+str(i))
+        self.assertTrue(b.week_blocked)
+        b.apply(bar(120,"60"),"b120") # Monday 2025-01-06
+        self.assertFalse(b.week_blocked);self.assertFalse(b.day_blocked)
+    def test_boundary_gap_counted(self):
+        b=Book(policy())
+        b.apply(bar(0),"b0");b.apply(order("BUY","10"),"buy")
+        for i in range(1,24): b.apply(bar(i),"b"+str(i))
+        r=b.apply(bar(24,"89"),"b24")["state"]
+        self.assertTrue(r["daily_blocked"])
+        self.assertEqual(D(r["daily_equity_basis"]),D(10000))
+    def test_risk_limits_cannot_increase(self):
+        for kw in ({"daily_loss":D(".02")},{"weekly_loss":D(".04")}):
+            with self.assertRaises(ValueError): policy(**kw)
+
 class JournalTests(unittest.TestCase):
     def test_resume_idempotence_and_decimal_context(self):
         with TemporaryDirectory() as tmp:

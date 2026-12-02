@@ -44,19 +44,21 @@ class Policy:
     allocation:D=D(".10")
     participation:D=D(".01")
     max_drawdown:D=D(".10")
+    daily_loss:D=D(".01")
+    weekly_loss:D=D(".03")
     costs:Costs=Costs()
     mode:str="PAPER"
     def __post_init__(self):
         if self.mode!="PAPER" or self.symbol not in ASSETS or self.interval not in INTERVALS or not isinstance(self.costs,Costs):
             raise ValueError("unsupported paper configuration")
-        for v in (self.initial,self.allocation,self.participation,self.max_drawdown):
+        for v in (self.initial,self.allocation,self.participation,self.max_drawdown,self.daily_loss,self.weekly_loss):
             if not isinstance(v,D) or not v.is_finite() or v<=0: raise ValueError("invalid policy decimal")
-        if not self.initial<=D("1000000000") or not self.allocation<=D(".10") or not self.participation<=D(".10") or not self.max_drawdown<=D(".10"):
+        if not self.initial<=D("1000000000") or not self.allocation<=D(".10") or not self.participation<=D(".10") or not self.max_drawdown<=D(".10") or not self.daily_loss<=D(".01") or not self.weekly_loss<=D(".03"):
             raise ValueError("paper policy exceeds ceilings")
     def record(self):
         return {"symbol":self.symbol,"interval":self.interval,"initial":text(self.initial),
                 "allocation":text(self.allocation),"participation":text(self.participation),
-                "max_drawdown":text(self.max_drawdown),"costs":{k:text(v) for k,v in vars(self.costs).items()},"mode":self.mode}
+                "max_drawdown":text(self.max_drawdown),"daily_loss":text(self.daily_loss),"weekly_loss":text(self.weekly_loss),"costs":{k:text(v) for k,v in vars(self.costs).items()},"mode":self.mode}
 
 @dataclass
 class Order:
@@ -81,10 +83,16 @@ class Book:
     mark:D|None=None
     prior_volume:D=D(0)
     suspended:bool=False
+    day_key:object=None
+    week_key:object=None
+    day_basis:D=field(init=False)
+    week_basis:D=field(init=False)
+    day_blocked:bool=False
+    week_blocked:bool=False
     order:Order|None=None
     fills:list=field(default_factory=list)
     def __post_init__(self):
-        self.cash=self.peak=self.policy.initial
+        self.cash=self.peak=self.day_basis=self.week_basis=self.policy.initial
     def snapshot(self):
         equity=self.cash+self.qty*(self.mark or D(0))
         order=None if self.order is None else {"id":self.order.order_id,"side":self.order.side,
@@ -94,14 +102,17 @@ class Book:
         return {"mode":"PAPER","cash":text(self.cash),"quantity":text(self.qty),"basis":text(self.basis),
                 "realized_pnl":text(self.realized),"unrealized_pnl":text(self.qty*(self.mark or D(0))-self.basis),
                 "fees_paid":text(self.fees),"equity":text(equity),"peak_equity":text(self.peak),
-                "suspended":self.suspended,"last_end":self.last_end.isoformat() if self.last_end else None,
+                "suspended":self.suspended,"daily_blocked":self.day_blocked,"weekly_blocked":self.week_blocked,
+                "utc_day":self.day_key.isoformat() if self.day_key else None,
+                "utc_week_start":self.week_key.isoformat() if self.week_key else None,
+                "daily_equity_basis":text(self.day_basis),"weekly_equity_basis":text(self.week_basis),"last_end":self.last_end.isoformat() if self.last_end else None,
                 "mark":text(self.mark) if self.mark is not None else None,"order":order,"fill_count":len(self.fills)}
     def _active(self):
         return self.order is not None and self.order.status in ("ACCEPTED","PARTIAL")
     def _cancel(self):
         if self._active(): self.order.status="CANCELED"
     def _allowed_buy(self,price,qty,fee):
-        return (not self.suspended and qty*price+fee<=self.cash and
+        return (not (self.suspended or self.day_blocked or self.week_blocked) and qty*price+fee<=self.cash and
                 (self.qty+qty)*price<=self.policy.initial*self.policy.allocation)
     def _submit(self,cmd,command_id):
         keys(cmd,("type","side","quantity","limit"))
@@ -115,10 +126,27 @@ class Book:
         price=self.policy.costs.execution(self.mark,side)
         if side=="BUY":
             if self.suspended: return {"status":"REJECTED","reason":"SUSPENDED"}
+            if self.day_blocked or self.week_blocked: return {"status":"REJECTED","reason":"PERIOD_LOSS_LIMIT"}
             if not self._allowed_buy(price,q,self.policy.costs.fee(q*price)): return {"status":"REJECTED","reason":"CASH_OR_EXPOSURE"}
         elif q>self.qty: return {"status":"REJECTED","reason":"INSUFFICIENT_POSITION"}
         self.order=Order(command_id,side,q,q,limit,self.last_end)
         return {"status":"ACCEPTED","order_id":command_id}
+    def _roll_periods(self,start):
+        # Attribute the boundary gap to the new period: reference previous close,
+        # not the current open, so an opening loss cannot evade the period limit.
+        day=start.date();week=day-timedelta(days=day.weekday())
+        prior=self.cash+self.qty*(self.mark or D(0))
+        if day!=self.day_key:
+            self.day_key=day;self.day_basis=prior;self.day_blocked=False
+        if week!=self.week_key:
+            self.week_key=week;self.week_basis=prior;self.week_blocked=False
+    def _check_loss(self,equity):
+        self.peak=max(self.peak,equity)
+        if equity<=self.peak*(1-self.policy.max_drawdown): self.suspended=True
+        if equity<=self.day_basis*(1-self.policy.daily_loss): self.day_blocked=True
+        if equity<=self.week_basis*(1-self.policy.weekly_loss): self.week_blocked=True
+        if (self.suspended or self.day_blocked or self.week_blocked) and self._active() and self.order.side=="BUY":
+            self._cancel()
     def _bar(self,cmd):
         keys(cmd,("type","symbol","interval","open_time","open","high","low","close","volume"))
         if cmd["symbol"]!=self.policy.symbol or cmd["interval"]!=self.policy.interval: raise ValueError("wrong market")
@@ -132,11 +160,9 @@ class Book:
         if not l<=min(o,c)<=max(o,c)<=h: raise ValueError("invalid OHLC")
         fill=None
         # Before any new buy, recheck drawdown at the opening mark.
+        self._roll_periods(start)
         equity_open=self.cash+self.qty*o
-        self.peak=max(self.peak,equity_open)
-        if equity_open<=self.peak*(1-self.policy.max_drawdown):
-            self.suspended=True
-            if self._active() and self.order.side=="BUY": self._cancel()
+        self._check_loss(equity_open)
         order=self.order
         if self._active() and start>order.after:
             price=self.policy.costs.execution(o,order.side)
@@ -162,10 +188,8 @@ class Book:
                           "quantity":text(q),"price":text(price),"fee":text(fee)}
                     self.fills.append(fill)
         self.last_end=start+timedelta(seconds=step);self.mark=c;self.prior_volume=volume
-        equity=self.cash+self.qty*c;self.peak=max(self.peak,equity)
-        if equity<=self.peak*(1-self.policy.max_drawdown):
-            self.suspended=True
-            if self._active() and self.order.side=="BUY": self._cancel()
+        equity=self.cash+self.qty*c
+        self._check_loss(equity)
         return {"status":"BAR_APPLIED","fill":fill,"order_status":self.order.status if self.order else None}
     def apply(self,cmd,command_id):
         if type(cmd) is not dict or not isinstance(command_id,str) or not re.fullmatch("[A-Za-z0-9_-]{1,80}",command_id):

@@ -125,7 +125,7 @@ def _parse_span(spec, payload, checksum, days):
                         raise ValueError('Invalid field count or extra candle')
                     opened = start + i * seconds * spec.unit
                     if _integer(row[0]) != opened or _integer(row[6]) != opened + seconds * spec.unit - 1:
-                        raise ValueError('Gap, duplicate, unordered candle or timestamp unit mismatch')
+                        raise ValueError(f'{spec.filename}: row {i+1}, expected open {opened} and close {opened + seconds * spec.unit - 1}, observed {_integer(row[0])} and {_integer(row[6])}')
                     o, h, l, c, v = map(_decimal, row[1:6])
                     q, n = _decimal(row[7]), _integer(row[8])
                     tb, tq = _decimal(row[9]), _decimal(row[10])

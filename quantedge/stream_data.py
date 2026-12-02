@@ -1,4 +1,5 @@
 """Public market-data capture only. Finalized candles, never account or order routes."""
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -124,7 +125,7 @@ class Journal:
             raise ValueError("anchor must be aligned UTC bar open")
         self.path=Path(path)
         self.path.parent.mkdir(parents=True,exist_ok=True)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS stream_anchor(symbol TEXT, interval TEXT, first_ms INTEGER NOT NULL, PRIMARY KEY(symbol,interval))")
             db.execute("CREATE TABLE IF NOT EXISTS closed_bar(symbol TEXT, interval TEXT, open_ms INTEGER, candle TEXT NOT NULL, digest TEXT NOT NULL, received_at TEXT NOT NULL, source TEXT NOT NULL, event_at TEXT, PRIMARY KEY(symbol,interval,open_ms))")
             db.execute("INSERT OR IGNORE INTO stream_anchor VALUES (?,?,?)",(symbol,interval,self.anchor))
@@ -152,7 +153,7 @@ class Journal:
         if obs is None:
             return 0
         record=self._record(obs);t=record[2];key=(self.symbol,self.interval)
-        with sqlite3.connect(self.path,timeout=30) as db:
+        with closing(sqlite3.connect(self.path,timeout=30)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             existing=db.execute("SELECT candle,digest FROM closed_bar WHERE symbol=? AND interval=? AND open_ms=?",(*key,t)).fetchone()
             if existing:

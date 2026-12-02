@@ -1,3 +1,4 @@
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
@@ -58,7 +59,7 @@ class StreamTests(unittest.TestCase):
             j=Journal(path,"BTCUSDT","1m",START)
             self.assertEqual(j.ingest(obs(2),lambda *args:[recovered(1)]),2)
             self.assertEqual(j.ingest(obs(1)),0)
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 self.assertEqual(db.execute("SELECT source FROM closed_bar ORDER BY open_ms").fetchall(),[("WEBSOCKET",),("REST_BACKFILL",),("WEBSOCKET",)])
             with self.assertRaises(ValueError): Journal(path,"BTCUSDT","1m",START+STEP)
     def test_conflict_and_atomic_gap_failure(self):
@@ -69,7 +70,7 @@ class StreamTests(unittest.TestCase):
             with self.assertRaises(ValueError): j.ingest(bad)
             with self.assertRaises(ValueError): j.ingest(obs(3),lambda *args:[recovered(1)])
             with self.assertRaises(ValueError): j.ingest(obs(3),lambda *args:[recovered(1),recovered(1)])
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM closed_bar").fetchone(),(1,))
             self.assertEqual(j.ingest(obs(3),lambda *args:[recovered(1),recovered(2)]),3)
     def test_excessive_gap(self):

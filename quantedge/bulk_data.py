@@ -24,6 +24,8 @@ def _read(path, limit):
 
 
 def verified_snapshot(root, spec, identity):
+    from .admission import protect_dates
+    protect_dates(spec.day,spec.day)
     if not isinstance(identity, str) or not re.fullmatch('[0-9a-f]{64}', identity):
         raise ValueError('Invalid dataset identity')
     target = root / identity
@@ -75,6 +77,8 @@ def acquire(spec, fetch, attempts, sleep):
 
 
 def collect(symbol, interval, start, end, root, *, attempts=3, fetch=download, sleep=time.sleep):
+    from .admission import protect_dates
+    protect_dates(start,end)
     """Inclusive UTC range. Successfully committed days resume with full custody checks.
 
     No partial collection is marked complete. A pinned day cannot silently change versions.

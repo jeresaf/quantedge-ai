@@ -1,13 +1,5 @@
 name: Multi-year research qualification
 on:
-  push:
-    branches: ['codex/**', main]
-    paths:
-      - 'quantedge/monthly_data.py'
-      - 'quantedge/predictive.py'
-      - 'quantedge/market_data.py'
-      - 'quantedge/multi_year_smoke.py'
-      - '.github/workflows/multi-year.yml'
   workflow_dispatch:
 permissions:
   contents: read

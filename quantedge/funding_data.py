@@ -89,6 +89,8 @@ def manifest(spec,payload,checksum):
             "availability":"ASSUMED_EVENT_PLUS_ONE_HOUR_NOT_OBSERVED_RECEIPT"}
 
 def verify(root,spec,identity):
+    from .admission import protect_dates
+    protect_dates(spec.day,next_month(spec.day)-timedelta(days=1))
     if not isinstance(identity,str) or not re.fullmatch("[0-9a-f]{64}",identity): raise ValueError("invalid funding identity")
     path=Path(root)/identity
     if path.is_symlink() or not path.is_dir(): raise ValueError("missing funding artifact")
@@ -99,6 +101,8 @@ def verify(root,spec,identity):
     return parse(spec,raw,check)
 
 def acquire(root,spec,fetch=_get):
+    from .admission import protect_dates
+    protect_dates(spec.day,next_month(spec.day)-timedelta(days=1))
     if next_month(spec.day)>datetime.now(UTC).date(): raise ValueError("incomplete funding month")
     check=fetch(spec.url+".CHECKSUM",4096);raw=fetch(spec.url,MAX_WIRE)
     m=manifest(spec,raw,check);identity=digest(m)

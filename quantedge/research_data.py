@@ -26,6 +26,8 @@ def _json(value):
 
 
 def pins(root, symbol, interval, start, end):
+    from .admission import protect_dates
+    protect_dates(start,end)
     if type(start) is not date or type(end) is not date or not 0 <= (end-start).days < MAX_DAYS:
         raise ValueError('Invalid replay range')
     ArchiveSpec(symbol, interval, start)

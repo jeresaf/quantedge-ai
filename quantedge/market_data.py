@@ -159,6 +159,8 @@ def _get(url, limit):
 
 
 def download(spec, fetch=_get):
+    from .admission import protect_dates
+    protect_dates(spec.day,spec.day)
     if spec.day >= datetime.now(UTC).date():
         raise ValueError('Only completed UTC days may be downloaded')
     checksum = fetch(spec.url + '.CHECKSUM', 4096)
@@ -167,6 +169,8 @@ def download(spec, fetch=_get):
 
 
 def retain(spec, payload, checksum, root):
+    from .admission import protect_dates
+    protect_dates(spec.day,spec.day)
     """Validate before publishing a content-addressed dataset. Never overwrite an existing version."""
     rows = parse_archive(spec, payload, checksum)
     normalized = ''.join(json.dumps(r.record(), sort_keys=True, separators=(',', ':')) + '\n' for r in rows).encode()

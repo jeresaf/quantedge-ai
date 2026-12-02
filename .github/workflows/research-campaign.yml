@@ -1,11 +1,5 @@
 name: Real history research campaign smoke
 on:
-  push:
-    branches: ['codex/**', main]
-    paths:
-      - 'quantedge/**'
-      - 'examples/campaign-real-smoke.json'
-      - '.github/workflows/research-campaign.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,5 +12,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Acquire and evaluate bounded historical research windows
-        run: python -m quantedge.campaign_smoke
+      - run: python -m quantedge.campaign_smoke

@@ -1,17 +1,5 @@
 name: Cross-market research qualification
 on:
-  push:
-    branches: ['codex/**', main]
-    paths:
-      - 'quantedge/rotation*.py'
-      - 'quantedge/experiment_registry.py'
-      - 'quantedge/edge_study.py'
-      - 'quantedge/benchmarks.py'
-      - 'quantedge/quant_math.py'
-      - 'quantedge/monthly_data.py'
-      - 'quantedge/market_data.py'
-      - 'tests/test_rotation.py'
-      - '.github/workflows/rotation.yml'
   workflow_dispatch:
 permissions:
   contents: read

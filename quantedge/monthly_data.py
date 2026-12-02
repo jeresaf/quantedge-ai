@@ -38,6 +38,8 @@ class Month:
     def days(self): return (next_month(self.day)-self.day).days
 
 def download_month(spec,fetch=_get):
+    from .admission import protect_dates
+    protect_dates(spec.day,next_month(spec.day)-timedelta(days=1))
     if next_month(spec.day)>datetime.now(UTC).date(): raise ValueError("incomplete calendar month")
     checksum=fetch(spec.url+".CHECKSUM",4096)
     return fetch(spec.url,MAX_BYTES),checksum
@@ -60,6 +62,8 @@ def read_file(path,limit):
     return data
 
 def verify(root,spec,identity):
+    from .admission import protect_dates
+    protect_dates(spec.day,next_month(spec.day)-timedelta(days=1))
     if not isinstance(identity,str) or not re.fullmatch("[0-9a-f]{64}",identity): raise ValueError("invalid monthly identity")
     p=Path(root)/identity
     if p.is_symlink() or not p.is_dir(): raise ValueError("monthly dataset absent")
@@ -70,6 +74,8 @@ def verify(root,spec,identity):
     return rows
 
 def retain(root,spec,raw,check):
+    from .admission import protect_dates
+    protect_dates(spec.day,next_month(spec.day)-timedelta(days=1))
     manifest,_=describe(spec,raw,check);identity=digest(manifest)
     root=Path(root);root.mkdir(parents=True,exist_ok=True);dest=root/identity
     with tempfile.TemporaryDirectory(dir=root) as tmp:
@@ -81,6 +87,8 @@ def retain(root,spec,raw,check):
     return identity
 
 def months(symbol,interval,start,end):
+    from .admission import protect_dates
+    protect_dates(start,next_month(end)-timedelta(days=1))
     Month(symbol,interval,start);Month(symbol,interval,end)
     if start>end or next_month(end)>datetime.now(UTC).date(): raise ValueError("invalid monthly range")
     out=[];d=start

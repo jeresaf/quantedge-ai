@@ -5,6 +5,8 @@ on:
     paths:
       - 'quantedge/workflow_inventory.py'
       - 'quantedge/custody_export.py'
+      - 'quantedge/custody_verify.py'
+      - 'tests/test_custody_verify.py'
       - 'quantedge/artifact_review.py'
       - 'quantedge/ledger_review.py'
       - 'evidence/workflow-inventory-v1.json'
@@ -34,6 +36,8 @@ jobs:
           done
       - name: Reconcile and prepare export
         run: python -m quantedge.custody_export data/custody-source data/custody-bundle
+      - name: Offline verification against checkout manifests
+        run: python -m quantedge.custody_verify data/custody-bundle --trusted evidence
       - uses: actions/upload-artifact@v4
         with:
           name: research-custody-export

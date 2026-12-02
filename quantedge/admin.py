@@ -100,7 +100,7 @@ def main():
     a=p.parse_args()
     if a.action=="export":
         if not a.journal.is_file() or a.journal.is_symlink(): p.error("existing portfolio journal required")
-        j=PortfolioJournal(a.journal,PortfolioPolicy(interval=a.interval))
+        j=PortfolioJournal.read_existing(a.journal,PortfolioPolicy(interval=a.interval))
         feeds=feed_health(a.feed_journal,a.interval,datetime.now(timezone.utc)) if a.feed_journal else None
         publish(a.snapshot,snapshot(j,feeds=feeds))
     else:

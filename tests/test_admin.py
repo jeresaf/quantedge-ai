@@ -9,6 +9,18 @@ from quantedge.portfolio_journal import PortfolioJournal
 from test_portfolio import frame,policy
 
 class AdminTests(unittest.TestCase):
+    def test_read_existing_does_not_mutate(self):
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"p.sqlite3"
+            with self.assertRaises(ValueError): PortfolioJournal.read_existing(p,policy())
+            self.assertFalse(p.exists())
+            j=PortfolioJournal(p,policy());j.apply("f0",frame(0))
+            before=p.read_bytes()
+            reader=PortfolioJournal.read_existing(p,policy())
+            self.assertEqual(reader.inspect(),j.inspect())
+            with self.assertRaises(PermissionError): reader.apply("f1",frame(1))
+            self.assertEqual(p.read_bytes(),before)
+
     def test_snapshot_and_tamper(self):
         with TemporaryDirectory() as tmp:
             p=Path(tmp);j=PortfolioJournal(p/"p.sqlite3",policy());j.apply("f0",frame(0))

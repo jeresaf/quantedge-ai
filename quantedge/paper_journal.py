@@ -18,7 +18,7 @@ class Journal:
 
     def __init__(self,path,policy):
         if not isinstance(policy,self.policy_type): raise ValueError("paper policy required")
-        self.policy=policy;self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
+        self.policy=policy;self.read_only=False;self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
         if self.path.is_symlink(): raise ValueError("unsafe journal")
         with closing(self.connect()) as db,db:
             db.executescript("""
@@ -29,7 +29,19 @@ class Journal:
             db.execute("BEGIN IMMEDIATE")
             db.execute("INSERT OR IGNORE INTO paper_policy VALUES (1,?,?)",(canonical(policy.record()),digest(policy.record())))
             self._policy(db)
+    @classmethod
+    def read_existing(cls,path,policy):
+        """Open an existing journal without creating schema or enabling writes."""
+        if not isinstance(policy,cls.policy_type): raise ValueError("paper policy required")
+        path=Path(path)
+        if path.is_symlink() or not path.is_file(): raise ValueError("existing journal required")
+        obj=cls.__new__(cls);obj.path=path;obj.policy=policy;obj.read_only=True
+        with closing(obj.connect()) as db,db:
+            obj._policy(db)
+        return obj
     def connect(self):
+        if self.read_only:
+            return sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",uri=True,timeout=30)
         return sqlite3.connect(self.path,timeout=30)
     def _policy(self,db):
         if db.execute("SELECT payload,digest FROM paper_policy WHERE id=1").fetchone()!=(canonical(self.policy.record()),digest(self.policy.record())):
@@ -50,6 +62,7 @@ class Journal:
         return self.apply_many([(command_id,command)])[0]
     def apply_many(self,commands,*,expected_head=None):
         """All-or-nothing bounded append; verify prior history once per batch."""
+        if self.read_only: raise PermissionError("journal is read-only")
         if not isinstance(commands,(list,tuple)) or not 1<=len(commands)<=MAX_EVENTS:
             raise ValueError("invalid batch size")
         prepared=[]

@@ -27,7 +27,7 @@ def execute(template,root,registry,audit,provider,sources,*,provider_id="fixture
     task={"schema":1,"operator_plan":asdict(template),"provider":provider_id,"request_sha256":digest(request),
           "source_manifest":[{"source_id":s.source_id,"sha256":s.record()["sha256"]} for s in sources],
           "code_sha256":{p:sha256((Path(__file__).parent/p).read_bytes()).hexdigest() for p in
-                          ("agents.py","agent_contracts.py","agent_audit.py","provider_exchange.py","campaign.py","research_report.py","qualification.py")}}
+                          ("agents.py","agent_contracts.py","agent_audit.py","provider_exchange.py","provider_gateway.py","campaign.py","research_report.py","qualification.py")}}
     identity=audit.claim(task)
     try:
         authorize("SCOUT","propose")
@@ -69,8 +69,14 @@ def main():
     p.add_argument("--audit",type=Path,default=Path("data/experiments/agents.sqlite3"))
     p.add_argument("--export-request",action="store_true")
     p.add_argument("--response",type=Path)
+    p.add_argument("--openai-model")
+    p.add_argument("--allow-paid-provider",action="store_true")
+    p.add_argument("--provider-ledger",type=Path,default=Path("data/experiments/provider.sqlite3"))
     a=p.parse_args()
-    if a.export_request and a.response: p.error("choose request export or response import")
+    if sum(bool(x) for x in (a.export_request,a.response,a.openai_model))>1:
+        p.error("choose request export, response import or paid provider")
+    if bool(a.openai_model)!=a.allow_paid_provider:
+        p.error("paid provider requires explicit model and opt-in")
     sources=(Source("baseline","Baseline research note","Compare registered price-pattern hypotheses under chronological validation and transaction costs."),)
     template=Plan.load(a.plan)
     if a.export_request:
@@ -78,8 +84,12 @@ def main():
         print(canonical({"request":request,"request_sha256":digest(request)}))
         return
     from .provider_exchange import RecordedProvider
-    provider=RecordedProvider(a.response) if a.response else FixtureProvider()
+    if a.openai_model:
+        from .provider_gateway import OpenAIProvider,UsageLedger
+        provider=OpenAIProvider(UsageLedger(a.provider_ledger,a.openai_model),allow_paid=True)
+    else:
+        provider=RecordedProvider(a.response) if a.response else FixtureProvider()
     print(canonical(execute(template,a.input,Registry(a.registry),Audit(a.audit),provider,sources,
-                            provider_id=provider.identity if a.response else "fixture-v1")))
+                            provider_id=provider.identity if a.response or a.openai_model else "fixture-v1")))
 if __name__=="__main__":
     main()

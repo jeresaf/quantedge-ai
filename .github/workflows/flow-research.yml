@@ -1,0 +1,39 @@
+name: Alternative market signal research
+on:
+  push:
+    branches: ['codex/**', main]
+    paths:
+      - 'quantedge/flow_*.py'
+      - 'quantedge/funding_data.py'
+      - 'quantedge/monthly_data.py'
+      - 'quantedge/market_data.py'
+      - 'quantedge/research_lab.py'
+      - 'quantedge/edge_study.py'
+      - 'quantedge/validation.py'
+      - 'quantedge/quant_math.py'
+      - 'quantedge/benchmarks.py'
+      - 'quantedge/experiment_registry.py'
+      - 'tests/test_flow_study.py'
+      - '.github/workflows/flow-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixed-ablation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m quantedge.flow_smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exploratory-funding-flow-research
+          path: |
+            data/flow-study/*.json
+            data/flow-study/experiment.sqlite3
+          retention-days: 30
+          if-no-files-found: error

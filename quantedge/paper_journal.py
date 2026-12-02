@@ -1,0 +1,68 @@
+"""Transactional paper-command journal with deterministic replay and idempotency.
+
+This is trusted local SQLite storage, not externally authenticated or a live
+broker reconciliation system. A bounded full replay verifies every command.
+"""
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import json
+from .paper_execution import Book,Policy
+from .experiment_registry import canonical,digest
+
+MAX_EVENTS=10000
+
+class Journal:
+    def __init__(self,path,policy):
+        if not isinstance(policy,Policy): raise ValueError("paper policy required")
+        self.policy=policy;self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
+        if self.path.is_symlink(): raise ValueError("unsafe journal")
+        with closing(self.connect()) as db,db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS paper_policy(id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL, digest TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS paper_event(seq INTEGER PRIMARY KEY, command_id TEXT UNIQUE NOT NULL,
+                    command TEXT NOT NULL, result TEXT NOT NULL, previous TEXT NOT NULL, hash TEXT NOT NULL);
+            """)
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT OR IGNORE INTO paper_policy VALUES (1,?,?)",(canonical(policy.record()),digest(policy.record())))
+            self._policy(db)
+    def connect(self):
+        return sqlite3.connect(self.path,timeout=30)
+    def _policy(self,db):
+        if db.execute("SELECT payload,digest FROM paper_policy WHERE id=1").fetchone()!=(canonical(self.policy.record()),digest(self.policy.record())):
+            raise ValueError("paper policy custody mismatch")
+    def _replay(self,db):
+        self._policy(db);book=Book(self.policy);prev=digest(self.policy.record());seen={}
+        rows=db.execute("SELECT seq,command_id,command,result,previous,hash FROM paper_event ORDER BY seq").fetchall()
+        if len(rows)>MAX_EVENTS: raise ValueError("journal exceeds replay budget")
+        for i,(seq,cid,raw,output,previous,h) in enumerate(rows,1):
+            cmd=json.loads(raw)
+            if seq!=i or previous!=prev: raise ValueError("journal chain mismatch")
+            result=book.apply(cmd,cid)
+            event={"seq":seq,"command_id":cid,"command":cmd,"result":result,"previous":previous}
+            if canonical(result)!=output or digest(event)!=h: raise ValueError("journal replay mismatch")
+            seen[cid]=(raw,result);prev=h
+        return book,prev,seen
+    def apply(self,command_id,command):
+        raw=canonical(command)
+        if len(raw)>8192: raise ValueError("oversized command")
+        with closing(self.connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            book,prev,seen=self._replay(db)
+            if command_id in seen:
+                old,result=seen[command_id]
+                if old!=raw: raise ValueError("idempotency conflict")
+                return result
+            if len(seen)>=MAX_EVENTS: raise ValueError("journal event budget exhausted")
+            seq=len(seen)+1
+            result=book.apply(command,command_id)
+            event={"seq":seq,"command_id":command_id,"command":command,"result":result,"previous":prev}
+            db.execute("INSERT INTO paper_event VALUES (?,?,?,?,?,?)",(seq,command_id,raw,canonical(result),prev,digest(event)))
+            return result
+    def inspect(self):
+        with closing(self.connect()) as db,db:
+            db.execute("BEGIN")
+            book,head,seen=self._replay(db)
+            # Return the exact last replayed snapshot, including fixed decimal context.
+            state=next(reversed(seen.values()))[1]["state"] if seen else book.snapshot()
+            return {"state":state,"head":head,"events":len(seen),"fills":book.fills}

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from io import BytesIO
 from hashlib import sha256
-from decimal import Decimal as D
+from decimal import Decimal as D,Context,localcontext
 import unittest
 from quantedge.funding_data import FundingMonth,parse,acquire,verify,features
 from quantedge.market_data import ArchiveSpec,parse_archive
@@ -56,7 +56,8 @@ class FundingTests(unittest.TestCase):
         self.assertEqual(r[:5],list(features(bars[:5],events)))
         more=parse(s,*source(s,[(ts,8,"0.01"),(ts+8*3600000,8,"-0.1")]))
         self.assertEqual(r[:8],list(features(bars,more))[:8])
-        self.assertEqual(r[0]["taker_base_imbalance"],D(2)*bars[0].taker_base_volume/bars[0].volume-1)
+        with localcontext(Context(prec=40)):
+            self.assertEqual(r[0]["taker_base_imbalance"],D(2)*bars[0].taker_base_volume/bars[0].volume-1)
         with self.assertRaises(ValueError): list(features(bars[::2],events))
     def test_inventory_preserves_rejections(self):
         def collect(root,symbol,interval,start,end):

@@ -140,8 +140,8 @@ class Journal:
              obs.event_at<b.end_time-timedelta(milliseconds=1) or obs.event_at>obs.received_at))):
             raise ValueError("invalid observation")
         t=ms(b.open_time)
-        row=[t,str(b.open),str(b.high),str(b.low),str(b.close),str(b.volume),ms(b.end_time)-1,
-             str(b.quote_volume),b.trades,str(b.taker_base_volume),str(b.taker_quote_volume),"0"]
+        row=[t,format(b.open,"f"),format(b.high,"f"),format(b.low,"f"),format(b.close,"f"),format(b.volume,"f"),ms(b.end_time)-1,
+             format(b.quote_volume,"f"),b.trades,format(b.taker_base_volume,"f"),format(b.taker_quote_volume,"f"),"0"]
         if _parse(self.symbol,self.interval,row)!=b:
             raise ValueError("invalid candle")
         data=_canonical(b)

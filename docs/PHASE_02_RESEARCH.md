@@ -1,0 +1,9 @@
+# Batch 01/02 — exploratory mathematics and strategy baseline
+
+CI-first implementation; no user-local testing required until final qualification. Base: 521d6681e3a5495fb85645485a5489ad74d9bfc7. This batch adds standard-library Decimal sample moments, covariance/correlation, net closed-trade expectancy/profit factor, marked-equity drawdown and unannualized bar Sharpe/Sortino (zero risk-free/target). Undefined ratios remain null. Costs are explicit fixed fees, half-spread per side and adverse slippage; no liquidity model. No confidence intervals, multiple-testing correction, trial registry or approval gate is implemented here.
+
+Three exploratory long/cash hypotheses: previous-window mean trend, pullback/reversion, and prior-window breakout with mean-based exit. Signals use only closed candles; default execution two bars after signal candle opens, strictly after its theoretical close. This is an assumption, not measured fill availability. Initial allocation max 10% of virtual capital; no stops, depth, lot/tick history, partial fills or live orders. Open positions marked at last close, closed P&L reported separately. Cash and unadjusted asset returns are descriptive references, not risk-matched benchmarks. No strategy promotion or prospective paper execution. The CLI reads only verified pinned ranges and produces an exploratory report with input pins and digest.
+
+Example after acquiring a complete dataset: python -m quantedge.research_lab BTCUSDT 1h 2024-12-31 2025-01-02 trend --window 14
+
+Phase 02A/B/C partial. External engine qualification, point-in-time eligibility, actual source verification, risk-matched benchmarks, statistical validation, and independent execution comparison remain open. Do not interpret synthetic tests or historical exploratory outputs as evidence of a profitable trading strategy.

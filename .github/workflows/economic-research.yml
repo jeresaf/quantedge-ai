@@ -6,6 +6,13 @@ on:
       - 'quantedge/edge_study.py'
       - 'quantedge/edge_smoke.py'
       - 'quantedge/research_lab.py'
+      - 'quantedge/quant_math.py'
+      - 'quantedge/benchmarks.py'
+      - 'quantedge/validation.py'
+      - 'quantedge/market_data.py'
+      - 'quantedge/monthly_data.py'
+      - 'quantedge/experiment_registry.py'
+      - 'tests/test_edge_study.py'
       - '.github/workflows/economic-research.yml'
   workflow_dispatch:
 permissions:

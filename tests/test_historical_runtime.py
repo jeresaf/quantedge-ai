@@ -26,7 +26,9 @@ def series():
 class RuntimeTests(unittest.TestCase):
     def test_protective_intent_and_causality(self):
         data=series();spec=ReplaySpec((Hypothesis("trend",2),Hypothesis("trend",2)))
-        p=policy()
+        # Keep spare aggregate headroom so the rising opening price does not
+        # cancel both buys before this protective-exit path can be exercised.
+        p=policy(risk_fraction=D(".001"))
         commands,state,counts=simulate(data,p,spec)
         self.assertGreater(counts["buy"],0)
         self.assertGreater(counts["stop"],0)

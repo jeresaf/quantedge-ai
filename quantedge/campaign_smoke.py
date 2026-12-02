@@ -12,6 +12,7 @@ from .agent_contracts import Source,FixtureProvider
 from .experiment_registry import Registry,digest
 from .research_report import describe
 from .paper_replay import run_replay
+from .historical_runtime import run_history
 
 def main():
     template=Plan.load("examples/campaign-real-smoke.json")
@@ -40,5 +41,9 @@ def main():
                 "source_pins":[x["dataset_id"] for x in acquired["days"]],"folds":len(report["folds"]),
                 "attempts":len(saved["trials"]),"campaign_id":report["campaign_id"],"summary_sha256":digest(report),
                 "holdout_accessed":False,"status":"REAL_HISTORY_PLUMBING_ONLY","promotion":"BLOCKED"},sort_keys=True),flush=True)
+        portfolio=run_history(root,template.interval,template.start,template.end,Path(temp)/"shared-portfolio.sqlite3")
+        if portfolio["frames"]!=168 or portfolio["promotion"]!="BLOCKED" or portfolio["real_orders"]!=0 or portfolio["fills"]<1:
+            raise RuntimeError("historical portfolio smoke failed")
+        print(json.dumps(portfolio,sort_keys=True,default=str),flush=True)
 if __name__=="__main__":
     main()

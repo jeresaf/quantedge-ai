@@ -47,21 +47,38 @@ class Journal:
             seen[cid]=(raw,result);prev=h
         return book,prev,seen
     def apply(self,command_id,command):
-        raw=canonical(command)
-        if len(raw)>8192: raise ValueError("oversized command")
+        return self.apply_many([(command_id,command)])[0]
+    def apply_many(self,commands,*,expected_head=None):
+        """All-or-nothing bounded append; verify prior history once per batch."""
+        if not isinstance(commands,(list,tuple)) or not 1<=len(commands)<=MAX_EVENTS:
+            raise ValueError("invalid batch size")
+        prepared=[]
+        for item in commands:
+            if not isinstance(item,(tuple,list)) or len(item)!=2 or not isinstance(item[0],str):
+                raise ValueError("invalid command entry")
+            cid,cmd=item
+            raw=canonical(cmd)
+            if len(raw.encode("utf-8"))>8192: raise ValueError("oversized command")
+            prepared.append((cid,json.loads(raw),raw))
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
             book,prev,seen=self._replay(db)
-            if command_id in seen:
-                old,result=seen[command_id]
-                if old!=raw: raise ValueError("idempotency conflict")
-                return result
-            if len(seen)>=MAX_EVENTS: raise ValueError("journal event budget exhausted")
-            seq=len(seen)+1
-            result=book.apply(command,command_id)
-            event={"seq":seq,"command_id":command_id,"command":command,"result":result,"previous":prev}
-            db.execute("INSERT INTO paper_event VALUES (?,?,?,?,?,?)",(seq,command_id,raw,canonical(result),prev,digest(event)))
-            return result
+            if expected_head is not None and expected_head!=prev:
+                raise ValueError("journal head conflict")
+            results=[]
+            for cid,cmd,raw in prepared:
+                if cid in seen:
+                    old,result=seen[cid]
+                    if old!=raw: raise ValueError("idempotency conflict")
+                    results.append(result);continue
+                if len(seen)>=MAX_EVENTS: raise ValueError("journal event budget exhausted")
+                seq=len(seen)+1
+                result=book.apply(cmd,cid)
+                event={"seq":seq,"command_id":cid,"command":cmd,"result":result,"previous":prev}
+                h=digest(event)
+                db.execute("INSERT INTO paper_event VALUES (?,?,?,?,?,?)",(seq,cid,raw,canonical(result),prev,h))
+                seen[cid]=(raw,result);prev=h;results.append(result)
+            return results
     def inspect(self):
         with closing(self.connect()) as db,db:
             db.execute("BEGIN")

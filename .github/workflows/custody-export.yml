@@ -1,0 +1,42 @@
+name: Research custody export
+on:
+  push:
+    branches: ['codex/**', main]
+    paths:
+      - 'quantedge/workflow_inventory.py'
+      - 'quantedge/custody_export.py'
+      - 'quantedge/artifact_review.py'
+      - 'quantedge/ledger_review.py'
+      - 'evidence/workflow-inventory-v1.json'
+      - '.github/workflows/custody-export.yml'
+      - 'tests/test_workflow_inventory.py'
+      - 'tests/test_custody_export.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  custody-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download original archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p data/custody-source
+          for id in 15636671373 15636254158 15637271891; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 134217728 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "data/custody-source/$id.zip"
+          done
+      - name: Reconcile and prepare export
+        run: python -m quantedge.custody_export data/custody-source data/custody-bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-custody-export
+          path: data/custody-bundle/
+          retention-days: 90
+          if-no-files-found: error

@@ -29,6 +29,10 @@ class Registry:
             CREATE TABLE IF NOT EXISTS reservation(
               campaign_id TEXT PRIMARY KEY REFERENCES campaign(id), symbol TEXT NOT NULL,
               dev_start TEXT NOT NULL, dev_end TEXT NOT NULL, hold_start TEXT NOT NULL, hold_end TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS joint_reservation(
+              campaign_id TEXT NOT NULL REFERENCES campaign(id), symbol TEXT NOT NULL,
+              dev_start TEXT NOT NULL, dev_end TEXT NOT NULL, hold_start TEXT NOT NULL, hold_end TEXT NOT NULL,
+              PRIMARY KEY(campaign_id,symbol));
             CREATE TABLE IF NOT EXISTS campaign_start(
               campaign_id TEXT PRIMARY KEY REFERENCES campaign(id), started_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS attempt(
@@ -53,22 +57,29 @@ class Registry:
         db=sqlite3.connect(self.path,timeout=30)
         db.execute("PRAGMA foreign_keys=ON")
         return db
-    def register(self,plan,budget,*,scope=None):
+    def register(self,plan,budget,*,scope=None,scopes=None):
         if type(budget) is not int or not 1<=budget<=2000:
             raise ValueError("invalid trial budget")
         spec={"plan":plan,"budget":budget}
-        if scope is not None:
+        def normalize(scope):
             if (not isinstance(scope,tuple) or len(scope)!=5 or scope[0] not in ("BTCUSDT","ETHUSDT")
                 or any(type(x) is not date for x in scope[1:]) or not scope[1]<=scope[2]<scope[3]<=scope[4]):
                 raise ValueError("invalid holdout reservation")
-            scope=(scope[0],*(d.isoformat() for d in scope[1:]))
-            spec["reservation"]=scope
+            return (scope[0],*(d.isoformat() for d in scope[1:]))
+        if scope is not None and scopes is not None: raise ValueError("choose single or joint reservation")
+        if scope is not None:
+            scope=normalize(scope);spec["reservation"]=scope
+        if scopes is not None:
+            if not isinstance(scopes,tuple) or len(scopes)!=2: raise ValueError("two-market reservation required")
+            scopes=tuple(sorted(normalize(s) for s in scopes))
+            if tuple(s[0] for s in scopes)!=("BTCUSDT","ETHUSDT"): raise ValueError("distinct markets required")
+            spec["joint_reservations"]=scopes
         identity=digest(spec)
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
-            if scope is not None:
-                symbol,ds,de,hs,he=scope
-                for old_id,ods,ode,ohs,ohe in db.execute("SELECT campaign_id,dev_start,dev_end,hold_start,hold_end FROM reservation WHERE symbol=?",(symbol,)):
+            for reservation in (scopes if scopes is not None else (scope,) if scope is not None else ()):
+                symbol,ds,de,hs,he=reservation
+                for old_id,ods,ode,ohs,ohe in db.execute("SELECT campaign_id,dev_start,dev_end,hold_start,hold_end FROM reservation WHERE symbol=? UNION ALL SELECT campaign_id,dev_start,dev_end,hold_start,hold_end FROM joint_reservation WHERE symbol=?",(symbol,symbol)):
                     if old_id==identity: continue
                     if ds<=ohe and ohs<=de or hs<=ode and ods<=he or hs<=ohe and ohs<=he:
                         raise ValueError("holdout reservation conflict")
@@ -79,6 +90,10 @@ class Registry:
                 db.execute("INSERT OR IGNORE INTO reservation VALUES (?,?,?,?,?,?)",(identity,*scope))
                 if db.execute("SELECT symbol,dev_start,dev_end,hold_start,hold_end FROM reservation WHERE campaign_id=?",(identity,)).fetchone()!=scope:
                     raise ValueError("reservation custody mismatch")
+            if scopes is not None:
+                db.executemany("INSERT OR IGNORE INTO joint_reservation VALUES (?,?,?,?,?,?)",[(identity,*s) for s in scopes])
+                if tuple(db.execute("SELECT symbol,dev_start,dev_end,hold_start,hold_end FROM joint_reservation WHERE campaign_id=? ORDER BY symbol",(identity,)))!=scopes:
+                    raise ValueError("joint reservation custody mismatch")
         return identity
     def claim(self,identity):
         with closing(self.connect()) as db,db:
@@ -131,6 +146,8 @@ class Registry:
             scope=db.execute("SELECT symbol,dev_start,dev_end,hold_start,hold_end FROM reservation WHERE campaign_id=?",(identity,)).fetchone()
             spec={"plan":json.loads(plan[0]),"budget":plan[1]}
             if scope is not None: spec["reservation"]=scope
+            joint=db.execute("SELECT symbol,dev_start,dev_end,hold_start,hold_end FROM joint_reservation WHERE campaign_id=? ORDER BY symbol",(identity,)).fetchall()
+            if joint: spec["joint_reservations"]=joint
             if digest(spec)!=identity: raise ValueError("campaign specification digest mismatch")
             rows=db.execute("SELECT a.seq,a.label,a.input,o.status,o.payload,o.digest FROM attempt a LEFT JOIN outcome o ON a.campaign_id=o.campaign_id AND a.seq=o.seq WHERE a.campaign_id=? ORDER BY a.seq",(identity,)).fetchall()
             end=db.execute("SELECT status,payload,digest FROM campaign_end WHERE campaign_id=?",(identity,)).fetchone()

@@ -17,7 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install --only-binary=:all: --no-deps -r requirements-stream.txt -r requirements-analytics.txt
+      - run: |
+          python -m pip install --only-binary=:all: --no-deps -r requirements-stream.txt -r requirements-analytics.txt
       - run: python -m pip check
       - run: PYTHONPATH=tests python -m unittest discover -s tests_optional -v
   public-archives:
@@ -31,9 +32,9 @@ jobs:
       - name: Cross-era archive acquisition and repeat verification
         run: |
           for symbol in BTCUSDT ETHUSDT; do
-            python -m quantedge.bulk_data "$symbol" 1h 2024-12-31 2025-01-01 --download > "/tmp/$symbol-first.json"
+            if ! python -m quantedge.bulk_data "$symbol" 1h 2024-12-31 2025-01-01 --download > "/tmp/$symbol-first.json"; then cat "/tmp/$symbol-first.json"; exit 1; fi
             cat "/tmp/$symbol-first.json"
-            python -m quantedge.bulk_data "$symbol" 1h 2024-12-31 2025-01-01 --download > "/tmp/$symbol-second.json"
+            if ! python -m quantedge.bulk_data "$symbol" 1h 2024-12-31 2025-01-01 --download > "/tmp/$symbol-second.json"; then cat "/tmp/$symbol-second.json"; exit 1; fi
             cat "/tmp/$symbol-second.json"
             python -c 'import json,sys; a,b=[json.load(open(p)) for p in sys.argv[1:]]; assert a["complete"] and b["complete"]; assert len(a["days"])==2; assert all(x["status"]=="REUSED_VERIFIED" for x in b["days"]); assert [x["dataset_id"] for x in a["days"]]==[x["dataset_id"] for x in b["days"]]' "/tmp/$symbol-first.json" "/tmp/$symbol-second.json"
             python -m quantedge.research_data "$symbol" 1h 2024-12-31 2025-01-01 --window 14

@@ -8,7 +8,7 @@ from dataclasses import replace
 from decimal import Decimal as D
 import unittest
 from quantedge.monthly_data import Month,collect,selection,replay,verify
-from quantedge.predictive import examples,split,fit,evaluate,registered
+from quantedge.predictive import examples,split,fit,evaluate,registered,registered_segments
 from quantedge.experiment_registry import Registry
 
 def fixture(spec,change=lambda x:x):
@@ -72,3 +72,18 @@ class PredictiveTests(unittest.TestCase):
             self.assertFalse(r["holdout_accessed"])
             self.assertEqual(reg.inspect(r["campaign_id"])["status"],"COMPLETE")
             with self.assertRaises(ValueError): registered(root,"BTCUSDT",a,b,b,date(2025,2,1),date(2025,3,31),reg)
+
+    def test_explicit_gap_and_feature_reset(self):
+        with TemporaryDirectory() as t:
+            root=Path(t);a=date(2024,10,1);b=date(2024,12,1)
+            collect(root,"BTCUSDT","1h",a,a,fetch=fixture)
+            collect(root,"BTCUSDT","1h",b,b,fetch=fixture)
+            reg=Registry(root/"reg.sqlite3")
+            segments=((a,a),(b,b))
+            with self.assertRaisesRegex(ValueError,"unexplained"):
+                registered_segments(root,"BTCUSDT",segments,(),b,date(2025,1,1),date(2025,2,1),reg)
+            r=registered_segments(root,"BTCUSDT",segments,({"month":"2024-11-01","reason":"synthetic missing month"},),b,date(2025,1,1),date(2025,2,1),reg)
+            self.assertEqual(r["coverage"],"SEGMENTED_WITH_EXCLUSIONS")
+            self.assertEqual(r["verified_candles"],1488)
+            self.assertEqual(r["train_rows"],727)
+            self.assertEqual(r["test_rows"],727)

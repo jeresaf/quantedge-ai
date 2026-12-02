@@ -13,8 +13,11 @@ from .experiment_registry import canonical,digest
 MAX_EVENTS=10000
 
 class Journal:
+    policy_type=Policy
+    book_type=Book
+
     def __init__(self,path,policy):
-        if not isinstance(policy,Policy): raise ValueError("paper policy required")
+        if not isinstance(policy,self.policy_type): raise ValueError("paper policy required")
         self.policy=policy;self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
         if self.path.is_symlink(): raise ValueError("unsafe journal")
         with closing(self.connect()) as db,db:
@@ -32,7 +35,7 @@ class Journal:
         if db.execute("SELECT payload,digest FROM paper_policy WHERE id=1").fetchone()!=(canonical(self.policy.record()),digest(self.policy.record())):
             raise ValueError("paper policy custody mismatch")
     def _replay(self,db):
-        self._policy(db);book=Book(self.policy);prev=digest(self.policy.record());seen={}
+        self._policy(db);book=self.book_type(self.policy);prev=digest(self.policy.record());seen={}
         rows=db.execute("SELECT seq,command_id,command,result,previous,hash FROM paper_event ORDER BY seq").fetchall()
         if len(rows)>MAX_EVENTS: raise ValueError("journal exceeds replay budget")
         for i,(seq,cid,raw,output,previous,h) in enumerate(rows,1):

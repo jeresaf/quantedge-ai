@@ -92,3 +92,70 @@ class SignedBudgetTests(unittest.TestCase):
             with self.assertRaises(PermissionError): b.finish(gid,seq,"OK",H,at=AT+timedelta(hours=2))
             with closing(b.connect()) as db,db: db.execute("UPDATE grant_record SET allowance=2")
             with self.assertRaises(ValueError): b.inspect()
+
+    def test_one_shot_aggregate_and_replay(self):
+        from quantedge.holdout_rehearsal import plan,evaluate_once
+        from quantedge.experiment_registry import canonical,digest
+        from hashlib import sha256
+        from unittest.mock import patch
+        with TemporaryDirectory() as t:
+            root=Path(t);path=root/"fixture.json"
+            raw=canonical({"schema":1,"classification":"SYNTHETIC_ONLY","pairs":[[1,1]]*60+[[0,1]]*20+[[0,0]]*20}).encode()
+            path.write_bytes(raw);h=sha256(raw).hexdigest()
+            env=self.grant(attempts=1,fixture_sha256=h,campaign_id=digest(plan(h,"2024-01-01","2024-01-02")))
+            b=Budget(root/"budget.sqlite3",self.policy)
+            def read(path,expected):
+                self.assertEqual(b.inspect()["started"],1)
+                from quantedge.holdout_rehearsal import read_fixture
+                return original(path,expected)
+            from quantedge.holdout_rehearsal import read_fixture as original
+            with patch("quantedge.holdout_rehearsal.read_fixture",side_effect=read):
+                report=evaluate_once(b,env,path,at=AT)
+            self.assertEqual((report["observations"],report["agreements"],report["reference_positive"]),(100,80,80))
+            self.assertFalse(report["holdout_release"]);self.assertFalse(report["production_admission"])
+            self.assertNotIn("pairs",report)
+            retained=b.inspect()["grants"][0]
+            self.assertEqual(retained["trials"][0]["result_sha256"],report["report_sha256"])
+            with patch("quantedge.holdout_rehearsal.read_fixture",side_effect=AssertionError("must not read")):
+                with self.assertRaises(PermissionError): evaluate_once(b,env,path,at=AT)
+                # A new nonce cannot repeat the exact committed campaign.
+                other=self.grant(attempts=1,fixture_sha256=h,campaign_id=env["grant"]["campaign_id"],nonce="f"*64)
+                with self.assertRaises(PermissionError): evaluate_once(b,other,path,at=AT)
+    def test_one_shot_failure_consumes_allowance(self):
+        from quantedge.holdout_rehearsal import plan,evaluate_once
+        from quantedge.experiment_registry import digest
+        from unittest.mock import patch
+        with TemporaryDirectory() as t:
+            root=Path(t);b=Budget(root/"budget.sqlite3",self.policy)
+            h="c"*64
+            env=self.grant(attempts=1,fixture_sha256=h,campaign_id=digest(plan(h,"2024-01-01","2024-01-02")))
+            with self.assertRaisesRegex(ValueError,"allowance consumed"):
+                evaluate_once(b,env,root/"missing.json",at=AT)
+            r=b.inspect();self.assertEqual((r["reserved"],r["started"]),(1,1))
+            self.assertEqual(r["grants"][0]["trials"][0]["status"],"FAILED")
+            self.assertIsNotNone(r["grants"][0]["closure"])
+            with patch("quantedge.holdout_rehearsal.read_fixture",side_effect=AssertionError("must not read")):
+                with self.assertRaises(PermissionError): evaluate_once(b,env,root/"missing.json",at=AT)
+                with self.assertRaises(PermissionError): evaluate_once(b,self.grant(),root/"missing.json",at=AT)
+    def test_one_shot_concurrent_and_invalid_fixture(self):
+        from quantedge.holdout_rehearsal import plan,evaluate_once
+        from quantedge.experiment_registry import canonical,digest
+        from hashlib import sha256
+        with TemporaryDirectory() as t:
+            root=Path(t);path=root/"fixture.json"
+            raw=canonical({"schema":1,"classification":"SYNTHETIC_ONLY","pairs":[[0,0]]*100}).encode()
+            path.write_bytes(raw);h=sha256(raw).hexdigest()
+            env=self.grant(attempts=1,fixture_sha256=h,campaign_id=digest(plan(h,"2024-01-01","2024-01-02")))
+            b=Budget(root/"budget.sqlite3",self.policy)
+            def run(_):
+                try:return evaluate_once(b,env,path,at=AT)
+                except PermissionError:return None
+            with ThreadPoolExecutor(max_workers=2) as pool: reports=list(pool.map(run,range(2)))
+            self.assertEqual(sum(r is not None for r in reports),1)
+            self.assertEqual(b.inspect()["started"],1)
+            # A different signed fixture containing booleans is invalid.
+            raw=canonical({"schema":1,"classification":"SYNTHETIC_ONLY","pairs":[[True,0]]*100}).encode()
+            path.write_bytes(raw);h=sha256(raw).hexdigest()
+            env=self.grant(attempts=1,nonce="f"*64,fixture_sha256=h,campaign_id=digest(plan(h,"2024-01-01","2024-01-02")))
+            with self.assertRaisesRegex(ValueError,"allowance consumed"): evaluate_once(b,env,path,at=AT)
+            self.assertEqual(b.inspect()["started"],2)

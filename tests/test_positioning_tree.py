@@ -33,6 +33,11 @@ class PositionTests(unittest.TestCase):
             self.assertEqual(len(verify(t,s,i)),289)
             (Path(t)/i/"source.zip").write_bytes(b"bad")
             with self.assertRaises(ValueError):verify(t,s,i)
+        from quantedge.positioning import describe
+        shuffled=fixture(s,[(10,3),(0,1),(5,2)])
+        self.assertEqual([r.quantity for r in parse(s,*shuffled)],[D(1),D(2),D(3)])
+        self.assertEqual(describe(s,*shuffled)["backward_label_steps"],1)
+        self.assertEqual(describe(s,*shuffled)["strict_source_order"],"BLOCKED")
         missing=parse(s,*fixture(s,[(0,""),(10,"1e3")]))
         self.assertIsNone(missing[0].quantity);self.assertEqual(missing[1].quantity,D(1000))
         for bad in ([(0,1),(0,2)],[(1,2)],[(1445,1)],[(0,"NaN")]):

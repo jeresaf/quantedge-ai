@@ -64,7 +64,7 @@ def numeric(s):
         raise ValueError("metrics number outside bounds")
     return d
 
-def parse(spec,raw,checksum):
+def _source_rows(spec,raw,checksum):
     if type(spec) is not MetricsDay or len(raw)>LIMIT or sha256(raw).hexdigest()!=_checksum(checksum,spec.filename):
         raise ValueError("metrics checksum or scope mismatch")
     start=datetime.combine(spec.day,datetime.min.time(),tzinfo=UTC);end=start+timedelta(days=1)
@@ -81,7 +81,7 @@ def parse(spec,raw,checksum):
                     if len(r)!=len(HEADER) or len(out)>=289 or r[1]!=spec.symbol:
                         raise ValueError("invalid metrics row")
                     t=datetime.strptime(r[0],"%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
-                    if t.strftime("%Y-%m-%d %H:%M:%S")!=r[0] or not start<=t<=end or t.minute%5 or t.second or (out and t<=out[-1].label_time):
+                    if t.strftime("%Y-%m-%d %H:%M:%S")!=r[0] or not start<=t<=end or t.minute%5 or t.second:
                         raise ValueError(f"{spec.filename}: row {len(out)+2}, invalid label {r[0]!r}; preceding label {out[-1].label_time.isoformat() if out else None}")
                     q,v,*_=map(numeric,r[2:])
                     out.append(Positioning(spec.symbol,t,q,v))
@@ -90,11 +90,25 @@ def parse(spec,raw,checksum):
     if not out: raise ValueError("empty metrics archive")
     return tuple(out)
 
+def ordered(rows):
+    result=tuple(sorted(rows,key=lambda r:r.label_time))
+    for a,b in zip(result,result[1:]):
+        if a.label_time==b.label_time:
+            raise ValueError(f"duplicate metrics label {a.label_time.isoformat()}")
+    return result
+
+def parse(spec,raw,checksum):
+    return ordered(_source_rows(spec,raw,checksum))
+
 def describe(spec,raw,checksum):
-    rows=parse(spec,raw,checksum)
+    source=_source_rows(spec,raw,checksum);rows=ordered(source)
+    inversions=sum(a.label_time>b.label_time for a,b in zip(source,source[1:]))
     return {"schema":"positioning-v1","symbol":spec.symbol,"day":spec.day.isoformat(),"url":spec.url,
             "raw_sha256":sha256(raw).hexdigest(),"checksum_sha256":sha256(checksum).hexdigest(),
             "rows_sha256":digest([r.record() for r in rows]),"rows":len(rows),
+            "source_order_sha256":digest([r.record() for r in source]),"backward_label_steps":inversions,
+            "source_order":"CANONICALLY_SORTED_UNIQUE_LABELS" if inversions else "ALREADY_SORTED",
+            "strict_source_order":"BLOCKED" if inversions else "PASS",
             "first_label":rows[0].label_time.isoformat(),"last_label":rows[-1].label_time.isoformat(),
             "missing_quantity":sum(r.quantity is None for r in rows),"missing_value":sum(r.value is None for r in rows),
             "internal_missing_5m_slots":sum(int((b.label_time-a.label_time).total_seconds())//300-1 for a,b in zip(rows,rows[1:])),

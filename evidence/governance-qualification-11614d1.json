@@ -1,0 +1,20 @@
+{
+  "commit": "11614d15cac686984a7be0c89c1f76c9d7077f94",
+  "foundation_run": 46948806727,
+  "core_per_python": 172,
+  "optional_per_python": 3,
+  "admission_run": 46948806651,
+  "admission_tests": 6,
+  "custody": {
+    "commit": "8d89c9252fac4c617d9153a33f38a64f588046fe",
+    "run": 46948451508,
+    "artifact_id": 15641593552,
+    "sha256": "c144d79b2b03647cbf8576aa51b1b474385e2a3d07fe0d988ff378b5841a86e6",
+    "expires_at": "2027-03-02T19:11:03Z",
+    "verified_files": 8,
+    "original_attempts": 118,
+    "logged_executions": 706
+  },
+  "production_admission": false,
+  "promotion": "BLOCKED"
+}

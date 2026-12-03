@@ -82,7 +82,7 @@ def parse(spec,raw,checksum):
                         raise ValueError("invalid metrics row")
                     t=datetime.strptime(r[0],"%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
                     if t.strftime("%Y-%m-%d %H:%M:%S")!=r[0] or not start<=t<=end or t.minute%5 or t.second or (out and t<=out[-1].label_time):
-                        raise ValueError("invalid metrics timestamp")
+                        raise ValueError(f"{spec.filename}: row {len(out)+2}, invalid label {r[0]!r}; preceding label {out[-1].label_time.isoformat() if out else None}")
                     q,v,*_=map(numeric,r[2:])
                     out.append(Positioning(spec.symbol,t,q,v))
     except (BadZipFile,UnicodeError,csv.Error,RuntimeError,NotImplementedError) as e:

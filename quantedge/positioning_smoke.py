@@ -8,9 +8,15 @@ from .experiment_registry import canonical,digest
 
 def main():
     day=date(2024,12,1)
+    failures=[]
     with TemporaryDirectory() as t:
         for symbol in ("BTCUSDT","ETHUSDT"):
-            spec=MetricsDay(symbol,day);i,m=acquire(t,spec);events=verify(t,spec,i)
+            spec=MetricsDay(symbol,day)
+            try: i,m=acquire(t,spec);events=verify(t,spec,i)
+            except ValueError as exc:
+                failures.append(symbol)
+                print(canonical({"status":"POSITIONING_SOURCE_REJECTED","symbol":symbol,"reason":str(exc)}),flush=True)
+                continue
             spot=ArchiveSpec(symbol,"1h",day);bars=parse_archive(spot,*download(spot))
             rows=tuple(features(bars,events))
             report={"status":"POSITIONING_SOURCE_STRUCTURE_ONLY","symbol":symbol,"dataset_id":i,
@@ -19,4 +25,5 @@ def main():
                     "features_sha256":digest(rows),"promotion":"BLOCKED"}
             if not report["matched_quantity"]:raise ValueError("no matched open-interest observations")
             print(canonical(report),flush=True)
+    if failures: raise ValueError("positioning source qualification blocked: "+",".join(failures))
 if __name__=="__main__":main()

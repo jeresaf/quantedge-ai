@@ -9,15 +9,15 @@ from .experiment_registry import digest
 MIN_LEAF=20
 MAX_DEPTH=2
 
-def fit(rows):
-    rows=validate(rows)
+def fit(rows,*,width=WIDTH):
+    rows=validate(rows,width=width)
     def node(data,depth):
         n=len(data);positives=sum(r.y for r in data)
         leaf={"probability":(positives+1)/(n+2),"rows":n}
         if depth==MAX_DEPTH or n<2*MIN_LEAF or positives in (0,n): return leaf
         base=positives*(n-positives)/n
         best=None
-        for j in range(WIDTH):
+        for j in range(width):
             values=sorted(r.x[j] for r in data)
             # Fixed training-only quantile candidates; deterministic lexical tie break.
             for threshold in sorted({values[(n-1)*k//4] for k in (1,2,3)}):
@@ -31,11 +31,13 @@ def fit(rows):
         if best is None:return leaf
         _,j,t,left,right=best
         return {"feature":j,"threshold":t,"rows":n,"left":node(left,depth+1),"right":node(right,depth+1)}
-    return {"tree":node(rows,0),"depth_limit":MAX_DEPTH,"min_leaf":MIN_LEAF,"training_prior":sum(r.y for r in rows)/len(rows)}
+    return {"tree":node(rows,0),"depth_limit":MAX_DEPTH,"min_leaf":MIN_LEAF,"feature_width":width,"training_prior":sum(r.y for r in rows)/len(rows)}
 
 def predict(model,x):
     from math import isfinite
-    if type(x) is not tuple or len(x)!=WIDTH or any(type(v) not in (int,float) or not isfinite(v) or abs(v)>1e6 for v in x):
+    width=model.get('feature_width',WIDTH)
+    if type(width) is not int or not 1<=width<=32: raise ValueError('invalid tree width')
+    if type(x) is not tuple or len(x)!=width or any(type(v) not in (int,float) or not isfinite(v) or abs(v)>1e6 for v in x):
         raise ValueError("invalid tree features")
     n=model["tree"]
     for _ in range(MAX_DEPTH+1):

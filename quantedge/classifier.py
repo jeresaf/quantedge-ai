@@ -32,7 +32,8 @@ def examples(bars):
         y=int(bars[i+3].open>bars[i+2].open)
         yield Observation(row["available_at"],bars[i+3].open_time,x,y)
 
-def validate(rows):
+def validate(rows,*,width=WIDTH):
+    if type(width) is not int or not 1<=width<=32: raise ValueError('invalid feature width')
     rows=tuple(rows)
     if not 100<=len(rows)<=50000: raise ValueError("bounded observations required")
     previous=None
@@ -43,13 +44,13 @@ def validate(rows):
             raise ValueError("invalid feature/label times")
         protect_dates(r.available.date(),r.label_end.date())
         if previous is not None and r.available<=previous: raise ValueError("unordered observation")
-        if type(r.x) is not tuple or len(r.x)!=WIDTH or any(type(v) not in (float,int) or not isfinite(v) or abs(v)>1e6 for v in r.x) or type(r.y) is not int or r.y not in (0,1):
+        if type(r.x) is not tuple or len(r.x)!=width or any(type(v) not in (float,int) or not isfinite(v) or abs(v)>1e6 for v in r.x) or type(r.y) is not int or r.y not in (0,1):
             raise ValueError("invalid feature or binary label")
         previous=r.available
     return rows
 
-def split(rows,boundary):
-    rows=validate(rows)
+def split(rows,boundary,*,width=WIDTH):
+    rows=validate(rows,width=width)
     if not isinstance(boundary,datetime) or boundary.utcoffset()!=timedelta(0): raise ValueError("UTC boundary required")
     train=tuple(r for r in rows if r.label_end<boundary)
     test=tuple(r for r in rows if r.available>=boundary)
@@ -63,19 +64,19 @@ def sigmoid(z):
 def normalize(x,means,scales):
     return tuple((v-m)/s for v,m,s in zip(x,means,scales,strict=True))
 
-def fit(rows):
-    rows=validate(rows);n=len(rows)
+def fit(rows,*,width=WIDTH):
+    rows=validate(rows,width=width);n=len(rows)
     prior=fsum(r.y for r in rows)/n
     if not 0<prior<1: raise ValueError("both training classes required")
-    means=tuple(fsum(r.x[j] for r in rows)/n for j in range(WIDTH))
-    scales=tuple(max(1e-12,sqrt(fsum((r.x[j]-means[j])**2 for r in rows)/n)) for j in range(WIDTH))
+    means=tuple(fsum(r.x[j] for r in rows)/n for j in range(width))
+    scales=tuple(max(1e-12,sqrt(fsum((r.x[j]-means[j])**2 for r in rows)/n)) for j in range(width))
     xs=[(1.0,*normalize(r.x,means,scales)) for r in rows]
     # Upper bound on Hessian spectral norm using the trace of X'X/n.
     step=1/(.25*fsum(fsum(v*v for v in x) for x in xs)/n+PENALTY)
-    w=[log(prior/(1-prior))]+[0.0]*WIDTH
+    w=[log(prior/(1-prior))]+[0.0]*width
     def gradient():
         errors=[sigmoid(fsum(a*b for a,b in zip(x,w)))-r.y for x,r in zip(xs,rows)]
-        return [fsum(e*x[j] for e,x in zip(errors,xs))/n+(PENALTY*w[j] if j else 0) for j in range(WIDTH+1)]
+        return [fsum(e*x[j] for e,x in zip(errors,xs))/n+(PENALTY*w[j] if j else 0) for j in range(width+1)]
     for _ in range(ITERATIONS):
         g=gradient();w=[a-step*b for a,b in zip(w,g)]
     residual=sqrt(fsum(v*v for v in gradient()))
@@ -84,7 +85,10 @@ def fit(rows):
             "penalty":PENALTY,"iterations":ITERATIONS,"gradient_norm":residual}
 
 def predict(model,x):
-    if type(x) is not tuple or len(x)!=WIDTH or any(type(v) not in (int,float) or not isfinite(v) or abs(v)>1e6 for v in x):
+    width=len(model['means'])
+    if not 1<=width<=32 or len(model['scales'])!=width or len(model['weights'])!=width+1:
+        raise ValueError('invalid model dimensions')
+    if type(x) is not tuple or len(x)!=width or any(type(v) not in (int,float) or not isfinite(v) or abs(v)>1e6 for v in x):
         raise ValueError("invalid prediction features")
     z=fsum(a*b for a,b in zip(model["weights"],(1.0,*normalize(x,model["means"],model["scales"])),strict=True))
     if not isfinite(z): raise ValueError("invalid prediction score")

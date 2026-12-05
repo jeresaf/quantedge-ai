@@ -14,6 +14,8 @@ from .admission import protect_dates
 WIDTH=len(FEATURE_NAMES)
 PENALTY=.01
 ITERATIONS=400
+MAX_ITERATIONS=2000
+GRADIENT_TOLERANCE=1e-3
 
 @dataclass(frozen=True)
 class Observation:
@@ -77,12 +79,14 @@ def fit(rows,*,width=WIDTH):
     def gradient():
         errors=[sigmoid(fsum(a*b for a,b in zip(x,w)))-r.y for x,r in zip(xs,rows)]
         return [fsum(e*x[j] for e,x in zip(errors,xs))/n+(PENALTY*w[j] if j else 0) for j in range(width+1)]
-    for _ in range(ITERATIONS):
-        g=gradient();w=[a-step*b for a,b in zip(w,g)]
-    residual=sqrt(fsum(v*v for v in gradient()))
-    if not isfinite(residual) or residual>1e-3: raise ValueError("fixed optimizer failed convergence check")
+    for iteration in range(MAX_ITERATIONS+1):
+        g=gradient();residual=sqrt(fsum(v*v for v in g))
+        if not isfinite(residual): raise ValueError("nonfinite optimizer gradient")
+        if iteration>=ITERATIONS and residual<=GRADIENT_TOLERANCE: break
+        if iteration==MAX_ITERATIONS: raise ValueError("fixed optimizer failed convergence check")
+        w=[a-step*b for a,b in zip(w,g)]
     return {"means":means,"scales":scales,"weights":tuple(w),"training_prior":prior,
-            "penalty":PENALTY,"iterations":ITERATIONS,"gradient_norm":residual}
+            "penalty":PENALTY,"iterations":iteration,"iteration_limit":MAX_ITERATIONS,"gradient_norm":residual}
 
 def predict(model,x):
     width=len(model['means'])

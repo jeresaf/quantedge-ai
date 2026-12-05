@@ -55,16 +55,18 @@ class ComparativeTests(unittest.TestCase):
     def test_fixed_family_and_purge(self):
         rr=fixture();bounds=((START+timedelta(hours=200),START+timedelta(hours=400)),(START+timedelta(hours=400),START+timedelta(hours=600)))
         report=compare(rr,bounds)
-        self.assertEqual(report["model_fits"],16);self.assertIsNone(report["selection"])
+        self.assertEqual(report["model_fits"],20);self.assertIsNone(report["selection"])
         self.assertFalse(report["production_admission"])
         for fold in report["folds"]:
             self.assertEqual(fold["test_rows"],198)
             self.assertEqual(fold["purged_before"],2)
             self.assertEqual(fold["purged_at_end"],2)
-            self.assertEqual(len(fold["variants"]),4)
+            self.assertEqual(len(fold["variants"]),5)
             for v in fold["variants"].values():
                 for m in v["models"].values():
                     self.assertEqual(m["scores"]["overall"]["observations"],198)
+                self.assertLessEqual(v["models"]["logistic"]["model"]["gradient_norm"],1e-3)
+                self.assertLessEqual(v["models"]["logistic"]["model"]["iterations"],2000)
                     self.assertEqual(sum(s["observations"] for s in m["scores"]["regimes"].values() if s),198)
         changed=tuple(dict(r,y=1-r["y"]) if r["available"]>=bounds[0][0] else r for r in rr)
         other=compare(changed,(bounds[0],))

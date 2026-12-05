@@ -11,7 +11,8 @@ from .tree_classifier import fit as tree_fit,predict as tree_predict
 from .experiment_registry import digest
 
 GROUPS={"price":tuple(range(7)),"price_funding":tuple(range(8)),
-        "price_positioning":(*range(7),8),"all":tuple(range(len(NAMES)))}
+        "price_positioning":(*range(7),8),"price_derivatives":tuple(range(9)),
+        "all":tuple(range(len(NAMES)))}
 MODELS=("logistic","depth_two_tree")
 
 def reliability(actual,pred):

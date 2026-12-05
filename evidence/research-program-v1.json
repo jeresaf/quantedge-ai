@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "historical_completeness": "INCOMPLETE",
+  "reserved": [
+    "2025-02-01",
+    "2025-12-31"
+  ],
+  "studies": [
+    {
+      "study": "economic",
+      "commit": "62bef39d0b4f98ada95448e08898107e1e054fcd",
+      "run": 46933381585,
+      "attempts": 64,
+      "candidates": 16,
+      "screens_passed": 0,
+      "report_sha256": [
+        "fa10615271724a12b40ae4adac523ce1d1c56197b486e504eef021ec82f181b9",
+        "b24e1feb22f3fe2d8822abe0a17d8c6b9c079000f0ca26edf35fc8845e2c9550"
+      ],
+      "classification": "EXPLORATORY_ONLY"
+    },
+    {
+      "study": "rotation",
+      "commit": "18b91dfdb0314e1d54a2cc02943ed29ef5e0163e",
+      "run": 46934429768,
+      "attempts": 20,
+      "candidates": 4,
+      "screens_passed": 0,
+      "report_sha256": [
+        "1f60bf56791deb2c5536f2b7748c9f7967c3146a181128a05ec21c57b3b4c252"
+      ],
+      "classification": "EXPLORATORY_ONLY"
+    },
+    {
+      "study": "funding_flow",
+      "commit": "ec1b416268e95d7475e71b3c1d80034383cac1c9",
+      "run": 46935398556,
+      "attempts": 34,
+      "candidates": 10,
+      "screens_passed": 0,
+      "report_sha256": [
+        "599ccd2643575d99080bfb55c41e1b295e5ac31ad1904e2fae1c0d45918266b6",
+        "016cc671282c27668cb7032238247561062e257e532e58464b858ca00ce5700f"
+      ],
+      "classification": "EXPLORATORY_ONLY"
+    }
+  ]
+}

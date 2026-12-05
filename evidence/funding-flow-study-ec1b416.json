@@ -1,0 +1,29 @@
+{
+  "commit": "ec1b416268e95d7475e71b3c1d80034383cac1c9",
+  "run": 46935398556,
+  "artifact_id": 15637271891,
+  "attempts": 34,
+  "classification": "EXPLORATORY_ONLY",
+  "results": [
+    {
+      "symbol": "BTCUSDT",
+      "selected": "negative_funding_flow",
+      "normal": "-0.006556661977688554065",
+      "stress": "-0.011965178787557602968",
+      "trades": 16,
+      "benchmark": "0.120929981076615238192",
+      "report_sha256": "599ccd2643575d99080bfb55c41e1b295e5ac31ad1904e2fae1c0d45918266b6"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "selected": "negative_funding_flow",
+      "normal": "-0.009701642787674372386",
+      "stress": "-0.014081215726669654652",
+      "trades": 13,
+      "benchmark": "0.046025543168053889991",
+      "report_sha256": "016cc671282c27668cb7032238247561062e257e532e58464b858ca00ce5700f"
+    }
+  ],
+  "screens_passed": 0,
+  "promotion": "BLOCKED"
+}

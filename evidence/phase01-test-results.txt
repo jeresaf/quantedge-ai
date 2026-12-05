@@ -1,0 +1,31 @@
+test_budget (test_foundation.Foundation.test_budget) ... ok
+test_cash (test_foundation.Foundation.test_cash) ... ok
+test_config (test_foundation.Foundation.test_config) ... ok
+test_costs (test_foundation.Foundation.test_costs) ... ok
+test_determinism (test_foundation.Foundation.test_determinism) ... ok
+test_duplicate (test_foundation.Foundation.test_duplicate) ... ok
+test_flat_no_fills (test_foundation.Foundation.test_flat_no_fills) ... ok
+test_gap (test_foundation.Foundation.test_gap) ... ok
+test_golden_round_trip (test_foundation.Foundation.test_golden_round_trip) ... ok
+test_invalid_limits (test_foundation.Foundation.test_invalid_limits) ... ok
+test_live_denied (test_foundation.Foundation.test_live_denied) ... ok
+test_next_bar (test_foundation.Foundation.test_next_bar) ... ok
+test_no_future_effect (test_foundation.Foundation.test_no_future_effect) ... ok
+test_nonpositive_price (test_foundation.Foundation.test_nonpositive_price) ... ok
+test_parity (test_foundation.Foundation.test_parity) ... ok
+test_random_parity (test_foundation.Foundation.test_random_parity) ... ok
+test_allowlist (test_market_data.MarketDataTests.test_allowlist) ... ok
+test_bad_archive_not_published (test_market_data.MarketDataTests.test_bad_archive_not_published) ... ok
+test_bad_fields (test_market_data.MarketDataTests.test_bad_fields) ... ok
+test_both_timestamp_eras (test_market_data.MarketDataTests.test_both_timestamp_eras) ... ok
+test_checksum_mismatch (test_market_data.MarketDataTests.test_checksum_mismatch) ... ok
+test_checksum_wrong_name (test_market_data.MarketDataTests.test_checksum_wrong_name) ... ok
+test_custody_and_idempotency (test_market_data.MarketDataTests.test_custody_and_idempotency) ... ok
+test_download_fixed_public_urls (test_market_data.MarketDataTests.test_download_fixed_public_urls) ... ok
+test_missing_duplicate_reversed (test_market_data.MarketDataTests.test_missing_duplicate_reversed) ... ok
+test_zip_path (test_market_data.MarketDataTests.test_zip_path) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 0.044s
+
+OK

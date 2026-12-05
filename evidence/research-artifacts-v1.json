@@ -1,0 +1,34 @@
+[
+  {
+    "study": "economic",
+    "id": 15636671373,
+    "run": 46933381585,
+    "sha256": "3058a626a3262960b9e5f5f013b779a7f109f915d4c0bafe1bbbfcc3357bade7",
+    "files": [
+      "BTCUSDT.json",
+      "ETHUSDT.json",
+      "experiment.sqlite3"
+    ]
+  },
+  {
+    "study": "rotation",
+    "id": 15636254158,
+    "run": 46934429768,
+    "sha256": "99a189dbd78ef1045608de560591fe2130a151df74612d535e37f87ad1a44566",
+    "files": [
+      "report.json",
+      "experiment.sqlite3"
+    ]
+  },
+  {
+    "study": "funding_flow",
+    "id": 15637271891,
+    "run": 46935398556,
+    "sha256": "251b3e852afea1b70e48dac0643e012916e7d72b2a41458b86988addfabbd736",
+    "files": [
+      "BTCUSDT.json",
+      "ETHUSDT.json",
+      "experiment.sqlite3"
+    ]
+  }
+]

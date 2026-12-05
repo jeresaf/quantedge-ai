@@ -1,0 +1,13 @@
+{
+  "status": "STRICT_CONTINUITY_BLOCKED",
+  "run": 46932628820,
+  "commit": "449bd5b847ad61680c676babd3d15cafa9e69b24",
+  "month": "2023-03",
+  "row": 565,
+  "expected_open_ms": 1679659200000,
+  "expected_close_ms": 1679662799999,
+  "observed_close_ms": {
+    "BTCUSDT": 1679661581646,
+    "ETHUSDT": 1679661583061
+  }
+}

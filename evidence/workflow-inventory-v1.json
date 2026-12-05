@@ -1,0 +1,648 @@
+{
+  "schema": 1,
+  "repository": "jeresaf/quantedge-ai",
+  "repository_runs_listed": 138,
+  "classification": "HOSTED_LOG_OBSERVATIONS_ONLY",
+  "historical_completeness": "INCOMPLETE",
+  "runs": [
+    {
+      "run": 46924720351,
+      "run_attempt": 1,
+      "job": 143616092290,
+      "commit": "5c842ddf7860addaf7e9c8af3e9458d945cc7f3a",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "0f245a6fddfaf56c59dd12664842649346aa3c035c4d5127ca5703d0b34043f1",
+          "campaign_id": "558d4352e8fbae304aef0c5193965f63209173aefe5501380835fa394e48709d"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "000c6b583e183500dab9605b88afaf6c9e67ab7e340b4d1b2d7e9f14ca568e85",
+          "campaign_id": "b6fae9459337372306066538be92e7e11381189e1fc4997601ff7614c7754c1b"
+        }
+      ]
+    },
+    {
+      "run": 46925760510,
+      "run_attempt": 1,
+      "job": 143620016588,
+      "commit": "7413f0a92e567f5ca798568d40cf0234f2535713",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "0f245a6fddfaf56c59dd12664842649346aa3c035c4d5127ca5703d0b34043f1",
+          "campaign_id": "558d4352e8fbae304aef0c5193965f63209173aefe5501380835fa394e48709d"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "000c6b583e183500dab9605b88afaf6c9e67ab7e340b4d1b2d7e9f14ca568e85",
+          "campaign_id": "b6fae9459337372306066538be92e7e11381189e1fc4997601ff7614c7754c1b"
+        }
+      ]
+    },
+    {
+      "run": 46925980406,
+      "run_attempt": 1,
+      "job": 143620824483,
+      "commit": "58e4215c1615cab15bdaabe3c077666f2c6cf099",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46927428937,
+      "run_attempt": 1,
+      "job": 143626061189,
+      "commit": "3077f412aa977aec7c0068f649a27a58e3bb88f3",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46927662844,
+      "run_attempt": 1,
+      "job": 143626923491,
+      "commit": "1ba1b6ca632e3ebfc8bcbdc615b7d6795ff333e9",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46928536434,
+      "run_attempt": 1,
+      "job": 143630263550,
+      "commit": "eecf67586afca8b6caa9f2add7f745c407095474",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46928753864,
+      "run_attempt": 1,
+      "job": 143631089673,
+      "commit": "0ac6110e9d0a989b0f904cd6663cb6a60d51ed76",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46930130087,
+      "run_attempt": 1,
+      "job": 143636122529,
+      "commit": "09575c7a507ad35f6632a2f479df307004d0145d",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46930405840,
+      "run_attempt": 1,
+      "job": 143637149972,
+      "commit": "4a2b0a52e8a2a80410a56834a7fb8b2c7c831d35",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46931331220,
+      "run_attempt": 1,
+      "job": 143640510831,
+      "commit": "4c9e682c9ee9ed9f274346339b5c99942fd72666",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46931507715,
+      "run_attempt": 1,
+      "job": 143641143426,
+      "commit": "e6c200060a136ed0ed058b973e731dd5bc2a1e93",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46931722756,
+      "run_attempt": 1,
+      "job": 143641862234,
+      "commit": "71996d1dc40be488b8ce18e4e5aa2571cd4bf68f",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "d572ab593859749bc1186a34de54aa747543a44d1fff28eedd460bce7d8af103",
+          "campaign_id": "c1dd78337e8dbeea8fb632ce25129126056f29e0de3a48f1fb89c491deb127d3"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "6050e976d171b6993b606e3d349df6447fdab0644de463e74e12418d85d84541",
+          "campaign_id": "a5b2782ac942e7838b9935f6eb68ece020d04cec79d4950ae5495809c3e2dfbe"
+        }
+      ]
+    },
+    {
+      "run": 46932569360,
+      "run_attempt": 1,
+      "job": 143645202975,
+      "commit": "3ae83defd8cbe0fb3b23a35a243cd9cf5b4cc7b4",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "e44ff9c69cc1e693e542228ced72192f599e5d3cc3d1b54ed375fb63f08b134b",
+          "campaign_id": "4f6a7fa20f3eed6c7011e93f1d790ab5bd4e270789f5aba609ba146b38218179"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "58e17720a21541176dcf9459a1c58d7eed8fc42efff4ea8a9a68cf8c4f62e462",
+          "campaign_id": "06bc3884dacc349fe330434e48744e2fea6600a4fac57fc90e4b3c30c821cff1"
+        }
+      ]
+    },
+    {
+      "run": 46932569413,
+      "run_attempt": 1,
+      "job": 143645202962,
+      "commit": "3ae83defd8cbe0fb3b23a35a243cd9cf5b4cc7b4",
+      "kind": "predictive",
+      "conclusion": "failure",
+      "reports": []
+    },
+    {
+      "run": 46932628805,
+      "run_attempt": 1,
+      "job": 143645442820,
+      "commit": "449bd5b847ad61680c676babd3d15cafa9e69b24",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "2722eede37e9994da4179b60722ebdf0e78d0dd1eb24b6f7338d0dfe0ea8b3b6",
+          "campaign_id": "fd1b0840b9081c246c24d7d5ef0e7dc80da0233a37bb1ef9731a07508d1ad77b"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "e7a73fa6426dc08d1712b9e0b1b234315e6aa398397d5cd5eaaab1b4f27e5013",
+          "campaign_id": "bc0893b889fbe527fe2592032f9e1109b07f39e7165f72ab5d6899ef5495d3ac"
+        }
+      ]
+    },
+    {
+      "run": 46932628820,
+      "run_attempt": 1,
+      "job": 143645443094,
+      "commit": "449bd5b847ad61680c676babd3d15cafa9e69b24",
+      "kind": "predictive",
+      "conclusion": "failure",
+      "reports": []
+    },
+    {
+      "run": 46932702312,
+      "run_attempt": 1,
+      "job": 143645744894,
+      "commit": "fc9a1f295e972a753b799f5ab06884b17b46e3b5",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "2722eede37e9994da4179b60722ebdf0e78d0dd1eb24b6f7338d0dfe0ea8b3b6",
+          "campaign_id": "fd1b0840b9081c246c24d7d5ef0e7dc80da0233a37bb1ef9731a07508d1ad77b"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "e7a73fa6426dc08d1712b9e0b1b234315e6aa398397d5cd5eaaab1b4f27e5013",
+          "campaign_id": "bc0893b889fbe527fe2592032f9e1109b07f39e7165f72ab5d6899ef5495d3ac"
+        }
+      ]
+    },
+    {
+      "run": 46932803837,
+      "run_attempt": 1,
+      "job": 143646125969,
+      "commit": "38dbacec99fee991ecca29cc48068876ab9ad40e",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "2722eede37e9994da4179b60722ebdf0e78d0dd1eb24b6f7338d0dfe0ea8b3b6",
+          "campaign_id": "fd1b0840b9081c246c24d7d5ef0e7dc80da0233a37bb1ef9731a07508d1ad77b"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "e7a73fa6426dc08d1712b9e0b1b234315e6aa398397d5cd5eaaab1b4f27e5013",
+          "campaign_id": "bc0893b889fbe527fe2592032f9e1109b07f39e7165f72ab5d6899ef5495d3ac"
+        }
+      ]
+    },
+    {
+      "run": 46932803852,
+      "run_attempt": 1,
+      "job": 143646124941,
+      "commit": "38dbacec99fee991ecca29cc48068876ab9ad40e",
+      "kind": "predictive",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": null,
+          "report_sha256": "09e0d095eecf10b307b612d9bf42fe8b4420a7b1e5d3383e720698daf25e254b"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": null,
+          "report_sha256": "f8340c7dd6329c3248fe0d2fe07b614fc10b99f03cd1bfdae35a690e3d35c746"
+        }
+      ]
+    },
+    {
+      "run": 46933381585,
+      "run_attempt": 1,
+      "job": 143648254831,
+      "commit": "62bef39d0b4f98ada95448e08898107e1e054fcd",
+      "kind": "economic",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 32,
+          "report_sha256": "fa10615271724a12b40ae4adac523ce1d1c56197b486e504eef021ec82f181b9"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 32,
+          "report_sha256": "b24e1feb22f3fe2d8822abe0a17d8c6b9c079000f0ca26edf35fc8845e2c9550"
+        }
+      ]
+    },
+    {
+      "run": 46934322887,
+      "run_attempt": 1,
+      "job": 143651634707,
+      "commit": "67d68987f85a9df5bfb03fda186efe9d27b8bc89",
+      "kind": "economic",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 32,
+          "report_sha256": "fa10615271724a12b40ae4adac523ce1d1c56197b486e504eef021ec82f181b9"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 32,
+          "report_sha256": "b24e1feb22f3fe2d8822abe0a17d8c6b9c079000f0ca26edf35fc8845e2c9550"
+        }
+      ]
+    },
+    {
+      "run": 46934322969,
+      "run_attempt": 1,
+      "job": 143651635056,
+      "commit": "67d68987f85a9df5bfb03fda186efe9d27b8bc89",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "109dc712684322a2db24ff481c93f0fb86d1c2eacaf9523bb25bdbf0cc9056c4",
+          "campaign_id": "589083d4190987c72ea30f69f0a791bcdf804af438a1d9a606bf76180c363d79"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "bfc7801c021fab17af1d72fbbe65814c134255097e9ca0e815c974f42ab9f9cf",
+          "campaign_id": "865f9eb62c9b6c1ccd5686d572122717b59dab3ec2be4681a029490146e36419"
+        }
+      ]
+    },
+    {
+      "run": 46934429740,
+      "run_attempt": 1,
+      "job": 143652040633,
+      "commit": "18b91dfdb0314e1d54a2cc02943ed29ef5e0163e",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "b9f78dd07609951c8099202382ff77886260f5acff789672f33c72cd5d3d8b74",
+          "campaign_id": "91ccfedc2b6c247d7644f3a6de328e983cc9c78a56445feeeace977c67342d26"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "7093e75d2e08f278d28a38093d826831310d203d19c26fc20d0b3542c355a032",
+          "campaign_id": "7074aff89348c0c3e50ec1ff27a68e5ddf1db6e40fab0bcdfb2c38ef444ac9e8"
+        }
+      ]
+    },
+    {
+      "run": 46934429761,
+      "run_attempt": 1,
+      "job": 143652040781,
+      "commit": "18b91dfdb0314e1d54a2cc02943ed29ef5e0163e",
+      "kind": "economic",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 32,
+          "report_sha256": "fa10615271724a12b40ae4adac523ce1d1c56197b486e504eef021ec82f181b9"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 32,
+          "report_sha256": "b24e1feb22f3fe2d8822abe0a17d8c6b9c079000f0ca26edf35fc8845e2c9550"
+        }
+      ]
+    },
+    {
+      "run": 46934429768,
+      "run_attempt": 1,
+      "job": 143652040727,
+      "commit": "18b91dfdb0314e1d54a2cc02943ed29ef5e0163e",
+      "kind": "rotation",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "JOINT",
+          "attempts": 20,
+          "report_sha256": "1f60bf56791deb2c5536f2b7748c9f7967c3146a181128a05ec21c57b3b4c252"
+        }
+      ]
+    },
+    {
+      "run": 46934921371,
+      "run_attempt": 1,
+      "job": 143653830416,
+      "commit": "ee12fc26afcc47eaf45503ad4e4327944ecaf436",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "b9f78dd07609951c8099202382ff77886260f5acff789672f33c72cd5d3d8b74",
+          "campaign_id": "91ccfedc2b6c247d7644f3a6de328e983cc9c78a56445feeeace977c67342d26"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "7093e75d2e08f278d28a38093d826831310d203d19c26fc20d0b3542c355a032",
+          "campaign_id": "7074aff89348c0c3e50ec1ff27a68e5ddf1db6e40fab0bcdfb2c38ef444ac9e8"
+        }
+      ]
+    },
+    {
+      "run": 46935016443,
+      "run_attempt": 1,
+      "job": 143654169272,
+      "commit": "6da5941f8bb90c1e901762edc0dc69db0235c9d7",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "b9f78dd07609951c8099202382ff77886260f5acff789672f33c72cd5d3d8b74",
+          "campaign_id": "91ccfedc2b6c247d7644f3a6de328e983cc9c78a56445feeeace977c67342d26"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "7093e75d2e08f278d28a38093d826831310d203d19c26fc20d0b3542c355a032",
+          "campaign_id": "7074aff89348c0c3e50ec1ff27a68e5ddf1db6e40fab0bcdfb2c38ef444ac9e8"
+        }
+      ]
+    },
+    {
+      "run": 46935398526,
+      "run_attempt": 1,
+      "job": 143655563194,
+      "commit": "ec1b416268e95d7475e71b3c1d80034383cac1c9",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "b9f78dd07609951c8099202382ff77886260f5acff789672f33c72cd5d3d8b74",
+          "campaign_id": "91ccfedc2b6c247d7644f3a6de328e983cc9c78a56445feeeace977c67342d26"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "7093e75d2e08f278d28a38093d826831310d203d19c26fc20d0b3542c355a032",
+          "campaign_id": "7074aff89348c0c3e50ec1ff27a68e5ddf1db6e40fab0bcdfb2c38ef444ac9e8"
+        }
+      ]
+    },
+    {
+      "run": 46935398556,
+      "run_attempt": 1,
+      "job": 143655563176,
+      "commit": "ec1b416268e95d7475e71b3c1d80034383cac1c9",
+      "kind": "funding_flow",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 17,
+          "report_sha256": "599ccd2643575d99080bfb55c41e1b295e5ac31ad1904e2fae1c0d45918266b6"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 17,
+          "report_sha256": "016cc671282c27668cb7032238247561062e257e532e58464b858ca00ce5700f"
+        }
+      ]
+    },
+    {
+      "run": 46936017282,
+      "run_attempt": 1,
+      "job": 143657824975,
+      "commit": "ccff964f78de17461e947601d581ea3ecf0af61c",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "b9f78dd07609951c8099202382ff77886260f5acff789672f33c72cd5d3d8b74",
+          "campaign_id": "91ccfedc2b6c247d7644f3a6de328e983cc9c78a56445feeeace977c67342d26"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "7093e75d2e08f278d28a38093d826831310d203d19c26fc20d0b3542c355a032",
+          "campaign_id": "7074aff89348c0c3e50ec1ff27a68e5ddf1db6e40fab0bcdfb2c38ef444ac9e8"
+        }
+      ]
+    },
+    {
+      "run": 46936262390,
+      "run_attempt": 1,
+      "job": 143658648212,
+      "commit": "af52ea664b933ff6681d9d0cd98681bcb9783db0",
+      "kind": "historical_smoke",
+      "conclusion": "success",
+      "reports": [
+        {
+          "symbol": "BTCUSDT",
+          "attempts": 10,
+          "report_sha256": "b9f78dd07609951c8099202382ff77886260f5acff789672f33c72cd5d3d8b74",
+          "campaign_id": "91ccfedc2b6c247d7644f3a6de328e983cc9c78a56445feeeace977c67342d26"
+        },
+        {
+          "symbol": "ETHUSDT",
+          "attempts": 10,
+          "report_sha256": "7093e75d2e08f278d28a38093d826831310d203d19c26fc20d0b3542c355a032",
+          "campaign_id": "7074aff89348c0c3e50ec1ff27a68e5ddf1db6e40fab0bcdfb2c38ef444ac9e8"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "commit": "18b91dfdb0314e1d54a2cc02943ed29ef5e0163e",
+  "run": 46934429768,
+  "artifact_id": 15636254158,
+  "classification": "EXPLORATORY_ONLY",
+  "attempts": 20,
+  "candidates": 4,
+  "screens_passed": 0,
+  "selected": [
+    "ratio_reversion",
+    72
+  ],
+  "normal": "-0.001222313533850171014",
+  "stress": "-0.03685759044102525250",
+  "benchmark": "0.083477761596319952246",
+  "report_sha256": "1f60bf56791deb2c5536f2b7748c9f7967c3146a181128a05ec21c57b3b4c252",
+  "promotion": "BLOCKED"
+}

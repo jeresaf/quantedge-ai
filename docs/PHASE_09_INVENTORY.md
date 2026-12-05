@@ -1,0 +1,7 @@
+# Phase 09I — hosted workflow reconciliation
+
+At the 2026-12-02 inventory snapshot, 138 repository workflow runs were listed across two pages. The 31 recognized historical research runs were individually examined using their job logs; the inventory retains run/attempt/job IDs, exact commit, conclusion, report fingerprints and explicit printed attempt counts. All observed runs were attempt 1. Original economic studies match the existing programme catalogue. Three executions of the 64-evaluation economic family printed identical report fingerprints; all three count as executions, not distinct independent trials.
+
+The explicit logged count includes 460 real-history smoke evaluation executions and 246 economic/rotation/flow executions (706 total); 128 economic executions beyond the original 118. Two predictive success reports do not print an explicit attempt count, and two failed predictive runs have no completion marker. Unknown counts are not treated as zero. Logs are metadata evidence, not original full ledgers. No independent statistical trial count can be derived. Direct/local/manual activity, removed runs, underlying failed attempts, and other simulated execution operations remain outside this reconciliation. Inventory does not grant admission.
+
+CLI: python -m quantedge.workflow_inventory. The tests check original study references, duplicate run/job IDs, report conflicts and unknown counts. No new economic experiment or reserved-period acquisition.

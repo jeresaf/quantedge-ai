@@ -54,7 +54,7 @@ def plan(segment,policy):
     rr=d["examples"]
     train=tuple(r for r in rr if r["label_end"]<TRAIN_END)
     cal=tuple(r for r in rr if TRAIN_END<=r["available"] and r["label_end"]<CAL_END)
-    test=tuple(r for r in rr if r["available"]>=CAL_END)
+    test=tuple(r for r in rr if r["available"]>CAL_END)
     if min(len(train),len(cal),len(test))<100: raise ValueError("insufficient three-way sample")
     model=fit(tuple(Observation(r["available"],r["label_end"],r["x"],r["y"]) for r in train),width=len(NAMES))
     with localcontext(Context(prec=40)):
@@ -78,7 +78,7 @@ def plan(segment,policy):
             "same_subset_raw_metrics":metrics([r["y"] for r,p in zip(test,raw) if decisions[r["available"]]["probability"] is not None],
                                               [p for r,p in zip(test,raw) if decisions[r["available"]]["probability"] is not None]) if adjusted else None,
             "calibration":calibration,"long_targets":targets.count("BTCUSDT"),
-            "decision_sha256":digest(decisions),"targets_sha256":digest(targets)}
+            "decision_sha256":digest({k.isoformat():v for k,v in decisions.items()}),"targets_sha256":digest(targets)}
     return targets,report
 
 def execute(series,targets,policy):
@@ -150,6 +150,13 @@ def run(directory):
     return envelope
 
 def main():
-    with TemporaryDirectory() as t:
-        print(canonical(run(Path(t)/"qualification")))
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output",type=Path,help="fresh directory for fabricated-data evidence")
+    args=parser.parse_args()
+    if args.output is not None:
+        print(canonical(run(args.output)))
+    else:
+        with TemporaryDirectory() as t:
+            print(canonical(run(Path(t)/"qualification")))
 if __name__=="__main__":main()

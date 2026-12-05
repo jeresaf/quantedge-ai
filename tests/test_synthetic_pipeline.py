@@ -42,6 +42,11 @@ class CalibrationTests(unittest.TestCase):
             self.assertFalse(dash["execution_authorized"])
             self.assertEqual(dash["research"][0]["report_sha256"],r["report_sha256"])
             self.assertEqual(dash["journal_head"],r["journal_head"])
+            from datetime import datetime
+            from quantedge.portfolio_journal import PortfolioJournal
+            retained=PortfolioJournal.read_existing(p/"paper.sqlite3",PortfolioPolicy()).inspect()
+            self.assertTrue(all(datetime.fromisoformat(f["time"])>=CAL_END+timedelta(hours=2) for f in retained["fills"]))
+            self.assertEqual(retained["events"],r["journal_events"])
             with self.assertRaises(ValueError):run(p)
     def test_test_prices_do_not_refit_model_or_calibration(self):
         s,_=fixture();policy=PortfolioPolicy();_,a=plan(s,policy)

@@ -65,9 +65,9 @@ class ComparativeTests(unittest.TestCase):
             for v in fold["variants"].values():
                 for m in v["models"].values():
                     self.assertEqual(m["scores"]["overall"]["observations"],198)
+                    self.assertEqual(sum(s["observations"] for s in m["scores"]["regimes"].values() if s),198)
                 self.assertLessEqual(v["models"]["logistic"]["model"]["gradient_norm"],1e-3)
                 self.assertLessEqual(v["models"]["logistic"]["model"]["iterations"],2000)
-                    self.assertEqual(sum(s["observations"] for s in m["scores"]["regimes"].values() if s),198)
         changed=tuple(dict(r,y=1-r["y"]) if r["available"]>=bounds[0][0] else r for r in rr)
         other=compare(changed,(bounds[0],))
         for name,v in report["folds"][0]["variants"].items():

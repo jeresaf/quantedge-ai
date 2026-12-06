@@ -1,3 +1,4 @@
+from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -104,7 +105,7 @@ class BulkTests(unittest.TestCase):
     def test_invalid_pin_detected(self):
         with TemporaryDirectory() as root:
             self.run_range(root)
-            with sqlite3.connect(Path(root)/'catalog.sqlite3') as db:
+            with closing(sqlite3.connect(Path(root)/'catalog.sqlite3')) as db,db:
                 db.execute('UPDATE archive_pin SET dataset_id=? WHERE day=?', ('../escape',self.start.isoformat()))
             self.assertFalse(self.run_range(root)['complete'])
 

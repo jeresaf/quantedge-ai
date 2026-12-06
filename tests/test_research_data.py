@@ -1,3 +1,4 @@
+from contextlib import closing
 from datetime import date, timedelta
 from dataclasses import replace
 from decimal import Decimal as D, localcontext
@@ -84,7 +85,7 @@ class ResearchDataTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             root=Path(temp)/'historical';out=Path(temp)/'features'
             self.acquire(root)
-            with sqlite3.connect(root/'catalog.sqlite3') as db:
+            with closing(sqlite3.connect(root/'catalog.sqlite3')) as db,db:
                 db.execute('DELETE FROM archive_pin WHERE day=?',(self.end.isoformat(),))
             with self.assertRaises(ValueError): export(root,'BTCUSDT','1h',self.start,self.end,out)
             self.assertFalse(out.exists())
@@ -110,6 +111,6 @@ class ResearchDataTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             root=Path(temp);self.acquire(root)
             selected=pins(root,'BTCUSDT','1h',self.start,self.end)
-            with sqlite3.connect(root/'catalog.sqlite3') as db:
+            with closing(sqlite3.connect(root/'catalog.sqlite3')) as db,db:
                 db.execute('DELETE FROM archive_pin')
             self.assertEqual(len(list(replay(root,'BTCUSDT','1h',selected))),48)

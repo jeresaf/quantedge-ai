@@ -60,6 +60,9 @@ def verify(output,budget,job):
         raise ValueError("paper evidence mismatch")
     return {"signed_sha256":signed["sha256"],"report_sha256":report["report_sha256"],"journal_head":journal["head"],"operations":len(trials),"real_orders":0}
 
+def launch(cmd,root):
+    return subprocess.Popen(cmd,cwd=root,env={"PATH":"/usr/bin:/bin","LANG":"C","TZ":"UTC"},stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+
 def work_once(queue):
     if type(queue) is not Queue:raise ValueError("synthetic queue required")
     job=queue.claim()
@@ -76,7 +79,7 @@ def work_once(queue):
         remaining=(timestamp(job["deadline"])-current()).total_seconds()
         if remaining<=1:raise TimeoutError("lease too short")
         # No inherited provider credentials or arbitrary environment.
-        with subprocess.Popen(cmd,cwd=queue.root,env={"PATH":"/usr/bin:/bin","LANG":"C","TZ":"UTC"},stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True) as p:
+        with launch(cmd,queue.root) as p:
             try:p.communicate(request,timeout=min(90,remaining-1))
             except subprocess.TimeoutExpired:
                 try:os.killpg(p.pid,signal.SIGKILL)

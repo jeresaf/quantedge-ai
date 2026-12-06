@@ -9,15 +9,15 @@ from quantedge.signed_pipeline import mandate
 from quantedge.research_queue import Queue,LEASE_SECONDS
 from quantedge.research_worker import work_once
 from quantedge.experiment_registry import digest
-from test_signed_budget import SignedBudgetTests as _SigningFixtures
+import test_signed_budget as signing
 
 # Reuse only signing helpers, not inherited test cases.
 class WorkerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        _SigningFixtures.setUpClass.__func__(cls)
+        signing.SignedBudgetTests.setUpClass.__func__(cls)
         cls.policy=Policy(cls.keys["owner"],cls.keys["reviewer"],"a"*64,ceiling=7)
-    grant=_SigningFixtures.grant
+    grant=signing.SignedBudgetTests.grant
     def envelope(self,at):
         m=mandate()
         return self.grant(attempts=7,campaign_id=digest(m),fixture_sha256=m["fixture_sha256"],start=m["start"],end=m["end"],not_before=at.isoformat(),expires=(at+timedelta(hours=1)).isoformat())
@@ -48,7 +48,7 @@ class WorkerTests(unittest.TestCase):
         at=current()
         with TemporaryDirectory() as t:
             q=Queue(t,self.policy);q.submit(self.envelope(at),at=at)
-            with patch("quantedge.research_worker.subprocess.Popen",side_effect=OSError("launch failure")):
+            with patch("quantedge.research_worker.launch",side_effect=OSError("launch failure")):
                 r=work_once(q)
             self.assertEqual(r["status"],"FAILED");self.assertIsNone(work_once(q))
         with TemporaryDirectory() as t:

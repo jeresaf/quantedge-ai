@@ -48,6 +48,10 @@ def fixture():
     positioning=tuple(Positioning("BTCUSDT",b.open_time,D(1000+i),D(100000+i)) for i,b in enumerate(bars))
     return Segment(bars,funding,positioning),{s:tuple(v) for s,v in markets.items()}
 
+def fixture_digest(segment,series):
+    from dataclasses import asdict
+    return digest({"segment":asdict(segment),"markets":{s:[asdict(b) for b in series[s]] for s in SYMBOLS}})
+
 def plan(segment,policy):
     d=dataset((segment,));bars=segment.bars
     index={b.open_time:b for b in bars}
@@ -119,17 +123,23 @@ def execute(series,targets,policy):
                 "fees":book.fees,"state":book.snapshot(),"curve_sha256":digest(curve),"exposure_sha256":digest(exposures)}
     return commands,result
 
+def _direct(label,inputs,operation):
+    return operation()
+
 def run(directory):
+    return _run(directory,_direct)
+
+def _run(directory,trial):
     directory=Path(directory)
     if directory.exists():raise ValueError("fresh output required")
     segment,series=fixture();policy=PortfolioPolicy()
-    targets,analysis=plan(segment,policy)
+    targets,analysis=trial('model-calibration',{'fixture_sha256':fixture_digest(segment,series),'policy':policy.record()},lambda:plan(segment,policy))
     test={s:tuple(b for b in series[s] if b.open_time>=CAL_END) for s in SYMBOLS}
-    commands,main=execute(test,targets,policy)
+    commands,main=trial('candidate-execution',{'targets_sha256':digest(targets),'policy':policy.record()},lambda:execute(test,targets,policy))
     controls=shifted_controls((targets,),count=5,min_shift=24)
     comparisons=[]
-    for item in controls["controls"]:
-        _,r=execute(test,item["segments"][0],policy)
+    for j,item in enumerate(controls["controls"]):
+        _,r=trial(f"control-{j}",{"targets_sha256":item["sha256"],"offsets":item["offsets"],"policy":policy.record()},lambda:execute(test,item["segments"][0],policy))
         delta=abs(r["mean_marked_exposure"]-main["mean_marked_exposure"])
         comparisons.append({"offset":item["offsets"][0],"metrics":r["metrics"],"fills":r["fills"],"fees":r["fees"],
                             "mean_marked_exposure":r["mean_marked_exposure"],"absolute_exposure_difference":delta,

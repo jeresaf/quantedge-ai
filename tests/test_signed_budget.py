@@ -159,3 +159,52 @@ class SignedBudgetTests(unittest.TestCase):
             env=self.grant(attempts=1,nonce="f"*64,fixture_sha256=h,campaign_id=digest(plan(h,"2024-01-01","2024-01-02")))
             with self.assertRaisesRegex(ValueError,"allowance consumed"): evaluate_once(b,env,path,at=AT)
             self.assertEqual(b.inspect()["started"],2)
+
+    def test_signed_pipeline_reconciles_all_operations(self):
+        from quantedge.signed_pipeline import mandate,run,STAGES
+        from quantedge.experiment_registry import digest
+        from unittest.mock import patch
+        m=mandate()
+        # New synthetic policy; no production trust anchors.
+        prior=self.policy
+        self.policy=Policy(self.keys["owner"],self.keys["reviewer"],H,ceiling=7)
+        try:
+            env=self.grant(attempts=7,campaign_id=digest(m),fixture_sha256=m["fixture_sha256"],start=m["start"],end=m["end"])
+            with TemporaryDirectory() as t:
+                root=Path(t);b=Budget(root/"budget.sqlite3",self.policy)
+                with patch("quantedge.synthetic_pipeline.plan",wraps=__import__("quantedge.synthetic_pipeline",fromlist=["plan"]).plan) as spy:
+                    r=run(b,env,root/"output",at=AT)
+                    self.assertEqual(spy.call_count,1)
+                    self.assertEqual((r["reserved"],r["completed"]),(7,7))
+                    self.assertEqual(tuple(x["label"] for x in r["receipts"]),STAGES)
+                    self.assertFalse(r["production_admission"])
+                    self.assertEqual(b.inspect()["started"],7)
+                    self.assertEqual(b.inspect()["unallocated"],0)
+                    with self.assertRaises(PermissionError):run(b,env,root/"second",at=AT)
+                    self.assertEqual(spy.call_count,1)
+                    self.assertFalse((root/"second").exists())
+        finally:self.policy=prior
+
+    def test_signed_pipeline_failure_and_wrong_mandate(self):
+        from quantedge.signed_pipeline import mandate,run
+        from quantedge.experiment_registry import digest
+        from unittest.mock import patch
+        m=mandate();prior=self.policy
+        self.policy=Policy(self.keys["owner"],self.keys["reviewer"],H,ceiling=7)
+        try:
+            env=self.grant(attempts=7,campaign_id=digest(m),fixture_sha256=m["fixture_sha256"],start=m["start"],end=m["end"])
+            wrong=self.grant(attempts=6,campaign_id=digest(m),fixture_sha256=m["fixture_sha256"],start=m["start"],end=m["end"])
+            with TemporaryDirectory() as t:
+                root=Path(t);b=Budget(root/"budget.sqlite3",self.policy)
+                with patch("quantedge.synthetic_pipeline.plan",side_effect=RuntimeError("fixture fault")) as spy:
+                    with self.assertRaises(PermissionError):run(b,wrong,root/"wrong",at=AT)
+                    self.assertEqual(b.inspect()["reserved"],0)
+                    with self.assertRaises(RuntimeError):run(b,env,root/"failed",at=AT)
+                    self.assertEqual(spy.call_count,1)
+                    state=b.inspect()
+                    self.assertEqual((state["reserved"],state["started"],state["unallocated"]),(7,1,0))
+                    self.assertEqual(state["grants"][0]["trials"][0]["status"],"FAILED")
+                    self.assertIsNotNone(state["grants"][0]["closure"])
+                    with self.assertRaises(PermissionError):run(b,env,root/"retry",at=AT)
+                    self.assertEqual(spy.call_count,1)
+        finally:self.policy=prior

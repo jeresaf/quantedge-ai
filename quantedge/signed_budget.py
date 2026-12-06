@@ -143,13 +143,16 @@ class Budget:
         identity=validate(envelope,self.policy,at);g=envelope["grant"]
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
-            allocated=self._check(db)
-            if db.execute("SELECT 1 FROM grant_record WHERE id=? OR nonce=? OR campaign=?",(identity,g["nonce"],g["campaign_id"])).fetchone():
-                raise PermissionError("grant, nonce or campaign already used")
-            if allocated+g["attempts"]>self.policy.ceiling: raise PermissionError("programme reservation exhausted")
-            db.execute("INSERT INTO grant_record VALUES (?,?,?,?,?,?)",
-                (identity,g["nonce"],g["campaign_id"],g["attempts"],canonical(envelope),at.isoformat()))
+            self._reserve(db,envelope,identity,at)
         return identity
+    def _reserve(self,db,envelope,identity,at):
+        # Caller owns the write transaction; verify before this private method.
+        g=envelope["grant"];allocated=self._check(db)
+        if db.execute("SELECT 1 FROM grant_record WHERE id=? OR nonce=? OR campaign=?",(identity,g["nonce"],g["campaign_id"])).fetchone():
+            raise PermissionError("grant, nonce or campaign already used")
+        if allocated+g["attempts"]>self.policy.ceiling: raise PermissionError("programme reservation exhausted")
+        db.execute("INSERT INTO grant_record VALUES (?,?,?,?,?,?)",
+            (identity,g["nonce"],g["campaign_id"],g["attempts"],canonical(envelope),at.isoformat()))
     def _grant(self,db,identity,at):
         row=db.execute("SELECT nonce,campaign,allowance,envelope,admitted_at FROM grant_record WHERE id=?",(identity,)).fetchone()
         if not row: raise ValueError("unknown grant")
@@ -158,11 +161,14 @@ class Budget:
             raise ValueError("grant custody mismatch")
         return g,admitted
     def begin(self,identity,label,input_sha256,*,at=None):
+        return self._begin(identity,label,input_sha256,at=at)
+    def _begin(self,identity,label,input_sha256,*,at=None,guard=None):
         at=current() if at is None else clock(at)
         if not isinstance(label,str) or not re.fullmatch("[A-Za-z0-9_-]{1,80}",label) or not hex_value(input_sha256,64):
             raise ValueError("invalid trial identity")
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE");self._check(db)
+            if guard is not None:guard(db,at)
             g,admitted=self._grant(db,identity,at)
             if not admitted<=at<timestamp(g["expires"]): raise PermissionError("grant inactive or expired")
             if db.execute("SELECT 1 FROM closed WHERE grant_id=?",(identity,)).fetchone(): raise PermissionError("grant closed")

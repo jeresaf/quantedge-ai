@@ -8,7 +8,7 @@ import signal
 import subprocess
 import sys
 from .signed_budget import Budget,Policy,current,timestamp
-from .signed_pipeline import run,STAGES
+from .signed_pipeline import _run,STAGES
 from .research_queue import Queue
 from .experiment_registry import canonical,digest
 from .portfolio_journal import PortfolioJournal
@@ -34,9 +34,15 @@ def child():
     raw=sys.stdin.buffer.read(65537)
     if len(raw)>65536:raise ValueError("worker request too large")
     req=json.loads(raw)
-    if type(req) is not dict or set(req)!={"policy","envelope","budget","output"}:raise ValueError("invalid worker request")
+    if type(req) is not dict or set(req)!={"policy","envelope","root","job_id","token"}:raise ValueError("invalid worker request")
     policy=Policy(**req["policy"])
-    run(Budget(Path(req["budget"]),policy),req["envelope"],Path(req["output"]))
+    queue=Queue(Path(req["root"]),policy)
+    jid=req["job_id"];token=req["token"]
+    from .signed_budget import hex_value
+    if not hex_value(jid,64) or not hex_value(token,64) or digest(req["envelope"]["grant"])!=jid:
+        raise ValueError("invalid worker claim")
+    queue.start_worker(jid,token)
+    _run(queue.budget,req["envelope"],queue.root/("job-"+jid),reserved_id=jid,guard=queue.guard(jid,token))
 
 def verify(output,budget,job):
     signed=read_json(output/"signed-reconciliation.json")
@@ -67,10 +73,10 @@ def work_once(queue):
     if type(queue) is not Queue:raise ValueError("synthetic queue required")
     job=queue.claim()
     if job is None:return None
-    jid=job["job_id"];output=queue.root/("job-"+jid);budget_path=queue.root/"budget.sqlite3"
+    jid=job["job_id"];output=queue.root/("job-"+jid)
     # Claim is durable before starting a child. A crash never schedules a retry.
     policy={k:getattr(queue.policy,k) for k in ("owner_key","reviewer_key","evidence_sha256","ceiling")}
-    request=canonical({"policy":policy,"envelope":job["envelope"],"budget":str(budget_path),"output":str(output)}).encode()
+    request=canonical({"policy":policy,"envelope":job["envelope"],"root":str(queue.root),"job_id":jid,"token":job["token"]}).encode()
     code_root=str(Path(__file__).resolve().parent.parent)
     cmd=[sys.executable,"-I","-c","import sys;sys.path.insert(0,sys.argv[1]);from quantedge.research_worker import child;child()",code_root]
     status="FAILED";evidence={"reason":"WORKER_FAILED_NO_RETRY"}
@@ -86,7 +92,7 @@ def work_once(queue):
                 except ProcessLookupError:pass
                 p.communicate();raise TimeoutError("worker timeout") from None
             if p.returncode:raise RuntimeError("worker failed")
-        evidence=verify(output,Budget(budget_path,queue.policy),job);status="COMPLETE"
+        evidence=verify(output,queue.budget,job);status="COMPLETE"
     except Exception as exc:
         evidence={"reason":"WORKER_FAILED_NO_RETRY","error_type":type(exc).__name__}
     try:queue.finish(jid,job["token"],status,evidence)

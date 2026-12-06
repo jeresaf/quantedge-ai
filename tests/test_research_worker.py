@@ -32,6 +32,7 @@ class WorkerTests(unittest.TestCase):
             q=Queue(t,self.policy)
             q.recover(at=at+timedelta(seconds=LEASE_SECONDS))
             self.assertEqual(q.inspect()["jobs"][0]["status"],"INTERRUPTED")
+            self.assertEqual((q.budget.inspect()["reserved"],q.budget.inspect()["started"]),(7,0))
             with self.assertRaises(PermissionError):q.finish(jid,claim["token"],"COMPLETE",{},at=at+timedelta(seconds=LEASE_SECONDS))
             self.assertIsNone(q.claim(at=at+timedelta(seconds=LEASE_SECONDS+1)))
     def test_subprocess_success_and_persistent_no_retry(self):
@@ -51,8 +52,35 @@ class WorkerTests(unittest.TestCase):
             with patch("quantedge.research_worker.launch",side_effect=OSError("launch failure")):
                 r=work_once(q)
             self.assertEqual(r["status"],"FAILED");self.assertIsNone(work_once(q))
+            self.assertEqual((q.budget.inspect()["reserved"],q.budget.inspect()["started"]),(7,0))
         with TemporaryDirectory() as t:
             q=Queue(t,self.policy);q.submit(self.envelope(at),at=at)
             q.recover(at=at+timedelta(hours=1))
             self.assertEqual(q.inspect()["jobs"][0]["status"],"EXPIRED")
             self.assertIsNone(q.claim(at=at+timedelta(hours=1)))
+
+    def test_atomic_reservation_rollback_and_worker_guard(self):
+        from contextlib import closing
+        from quantedge.signed_pipeline import STAGES
+        at=current()
+        with TemporaryDirectory() as t:
+            q=Queue(t,self.policy);jid=q.submit(self.envelope(at),at=at)
+            with closing(q.connect()) as db,db:
+                db.execute("CREATE TRIGGER reject_claim BEFORE INSERT ON claim BEGIN SELECT RAISE(ABORT,'injected claim failure'); END")
+            import sqlite3
+            with self.assertRaises(sqlite3.IntegrityError):q.claim(at=at)
+            self.assertEqual(q.budget.inspect()["reserved"],0)
+            self.assertEqual(q.inspect()["jobs"][0]["status"],"QUEUED")
+            with closing(q.connect()) as db,db:db.execute("DROP TRIGGER reject_claim")
+            claim=q.claim(at=at);self.assertEqual(q.budget.inspect()["reserved"],7)
+            guard=q.guard(jid,claim["token"])
+            with self.assertRaises(PermissionError):q.budget._begin(jid,STAGES[0],"a"*64,at=at,guard=guard)
+            q.start_worker(jid,claim["token"],at=at)
+            with self.assertRaises(PermissionError):q.start_worker(jid,claim["token"],at=at)
+            q.budget._begin(jid,STAGES[0],"a"*64,at=at,guard=guard)
+            with self.assertRaises(PermissionError):q.budget._begin(jid,STAGES[1],"a"*64,at=at+timedelta(seconds=LEASE_SECONDS),guard=guard)
+            self.assertEqual(q.budget.inspect()["started"],1)
+    def test_legacy_ledger_requires_manual_reconciliation(self):
+        with TemporaryDirectory() as t:
+            (Path(t)/"budget.sqlite3").touch()
+            with self.assertRaises(PermissionError):Queue(t,self.policy)

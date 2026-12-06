@@ -5,7 +5,7 @@ from pathlib import Path
 import json
 import sqlite3
 from secrets import token_hex
-from .signed_budget import Policy,validate,current,clock,timestamp
+from .signed_budget import Policy,Budget,validate,current,clock,timestamp
 from .signed_pipeline import mandate,STAGES
 from .experiment_registry import canonical,digest
 
@@ -21,18 +21,29 @@ class Queue:
         root.mkdir(parents=True,exist_ok=True)
         self.root=root.resolve();self.policy=policy;self.path=self.root/"jobs.sqlite3"
         if self.path.is_symlink(): raise ValueError("unsafe queue ledger")
+        legacy=self.root/"budget.sqlite3"
+        if legacy.exists() or legacy.is_symlink():raise PermissionError("legacy separate budget requires reconciliation")
+        if self.path.exists():
+            with closing(self.connect()) as db:
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='queue_policy'").fetchone():
+                    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='queue_v2'").fetchone():
+                        raise PermissionError("legacy queue requires reconciliation")
+        self.budget=Budget(self.path,policy)
         with closing(self.connect()) as db,db:
             db.executescript("""
+            CREATE TABLE IF NOT EXISTS queue_v2(id INTEGER PRIMARY KEY CHECK(id=1));
             CREATE TABLE IF NOT EXISTS queue_policy(id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS job(id TEXT PRIMARY KEY, campaign TEXT UNIQUE NOT NULL, nonce TEXT UNIQUE NOT NULL,
               envelope TEXT NOT NULL, submitted TEXT NOT NULL, expires TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS claim(job_id TEXT PRIMARY KEY REFERENCES job(id), token TEXT UNIQUE NOT NULL,
               started TEXT NOT NULL, deadline TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS worker_start(job_id TEXT PRIMARY KEY REFERENCES claim(job_id), started TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS terminal(job_id TEXT PRIMARY KEY REFERENCES job(id),
               status TEXT NOT NULL CHECK(status IN ('COMPLETE','FAILED','INTERRUPTED','EXPIRED')),
               ended TEXT NOT NULL, evidence TEXT NOT NULL);
             """)
             db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT OR IGNORE INTO queue_v2 VALUES (1)")
             db.execute("INSERT OR IGNORE INTO queue_policy VALUES (1,?)",(canonical(policy.record()),))
             self._check(db)
     def connect(self):
@@ -75,8 +86,27 @@ class Queue:
                 raise ValueError("job custody or clock mismatch")
             deadline=min(at+timedelta(seconds=LEASE_SECONDS),timestamp(expires))
             token=token_hex(32)
+            self.budget._reserve(db,env,jid,at)
             db.execute("INSERT INTO claim VALUES (?,?,?,?)",(jid,token,at.isoformat(),deadline.isoformat()))
         return {"job_id":jid,"token":token,"deadline":deadline.isoformat(),"envelope":env}
+    def _active(self,db,jid,token,at):
+        self._check(db)
+        row=db.execute("SELECT token,started,deadline FROM claim WHERE job_id=?",(jid,)).fetchone()
+        if not row or row[0]!=token or not timestamp(row[1])<=at<timestamp(row[2]) or db.execute("SELECT 1 FROM terminal WHERE job_id=?",(jid,)).fetchone():
+            raise PermissionError("stale or invalid claim")
+    def start_worker(self,jid,token,*,at=None):
+        at=current() if at is None else clock(at)
+        with closing(self.connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE");self._active(db,jid,token,at)
+            if db.execute("SELECT 1 FROM worker_start WHERE job_id=?",(jid,)).fetchone():
+                raise PermissionError("worker already started")
+            db.execute("INSERT INTO worker_start VALUES (?,?)",(jid,at.isoformat()))
+    def guard(self,jid,token):
+        def check(db,at):
+            self._active(db,jid,token,at)
+            row=db.execute("SELECT started FROM worker_start WHERE job_id=?",(jid,)).fetchone()
+            if not row or timestamp(row[0])>at:raise PermissionError("worker start missing")
+        return check
     def finish(self,jid,token,status,evidence,*,at=None):
         at=current() if at is None else clock(at)
         if status not in ("COMPLETE","FAILED") or type(evidence) is not dict or len(canonical(evidence))>4096:

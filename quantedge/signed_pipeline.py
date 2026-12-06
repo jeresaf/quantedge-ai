@@ -27,6 +27,9 @@ def mandate():
             "code_sha256":files,"production_admission":False,"promotion":"BLOCKED"}
 
 def run(budget,envelope,directory,*,at=None):
+    return _run(budget,envelope,directory,at=at)
+
+def _run(budget,envelope,directory,*,at=None,reserved_id=None,guard=None):
     if type(budget) is not Budget: raise ValueError("synthetic signed budget required")
     directory=Path(directory)
     if directory.exists() or directory.is_symlink(): raise ValueError("fresh output required")
@@ -37,7 +40,11 @@ def run(budget,envelope,directory,*,at=None):
     if (g["campaign_id"]!=digest(m) or g["fixture_sha256"]!=m["fixture_sha256"]
         or (g["start"],g["end"])!=(m["start"],m["end"]) or g["attempts"]!=len(STAGES)):
         raise PermissionError("signed pipeline mandate mismatch")
-    gid=budget.admit(envelope,at=now())
+    if reserved_id is None:
+        gid=budget.admit(envelope,at=now())
+    else:
+        gid=validate(envelope,budget.policy,now())
+        if gid!=reserved_id or guard is None: raise PermissionError("reserved queue claim required")
     receipts=[]
     def trial(label,inputs,operation):
         if len(receipts)>=len(STAGES) or label!=STAGES[len(receipts)]:
@@ -45,7 +52,7 @@ def run(budget,envelope,directory,*,at=None):
         if label==STAGES[0] and inputs["fixture_sha256"]!=m["fixture_sha256"]:
             raise ValueError("fabricated fixture commitment mismatch")
         h=digest({"campaign_id":g["campaign_id"],"label":label,"inputs":inputs})
-        seq=budget.begin(gid,label,h,at=now())
+        seq=budget._begin(gid,label,h,at=now(),guard=guard)
         try:
             result=operation()
             result_hash=digest(result)

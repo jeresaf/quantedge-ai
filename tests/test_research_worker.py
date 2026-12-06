@@ -84,3 +84,32 @@ class WorkerTests(unittest.TestCase):
         with TemporaryDirectory() as t:
             (Path(t)/"budget.sqlite3").touch()
             with self.assertRaises(PermissionError):Queue(t,self.policy)
+
+    def test_reconciliation_and_detached_custody_signature(self):
+        from quantedge.scheduler_evidence import reconcile,payload,message,verify_attestation
+        from quantedge.signed_budget import OPENSSL,DER_PREFIX
+        from contextlib import closing
+        import subprocess
+        at=current()
+        with TemporaryDirectory() as t:
+            root=Path(t);q=Queue(root,self.policy);jid=q.submit(self.envelope(at),at=at)
+            self.assertEqual(reconcile(q)["reserved"],0)
+            self.assertEqual(work_once(q)["status"],"COMPLETE")
+            r=reconcile(q)
+            self.assertEqual((r["reserved"],r["started"],r["unallocated"]),(7,7,0))
+            body=payload(q,jid)
+            key=root/"custodian.pem";msg=root/"msg"
+            subprocess.run([OPENSSL,"genpkey","-algorithm","ED25519","-out",str(key)],check=True,capture_output=True)
+            pub=subprocess.check_output([OPENSSL,"pkey","-in",str(key),"-pubout","-outform","DER"])[len(DER_PREFIX):].hex()
+            msg.write_bytes(message(body))
+            sig=subprocess.check_output([OPENSSL,"pkeyutl","-sign","-inkey",str(key),"-rawin","-in",str(msg)]).hex()
+            env={"payload":body,"signature":sig}
+            self.assertEqual(verify_attestation(q,jid,env,custodian_key=pub)["status"],"DETACHED_SYNTHETIC_SIGNATURE_VERIFIED")
+            with self.assertRaises(PermissionError):verify_attestation(q,jid,env,custodian_key=self.policy.owner_key)
+            with self.assertRaises(PermissionError):verify_attestation(q,jid,dict(env,signature="0"*128),custodian_key=pub)
+            report=root/("job-"+jid)/"report.json";original=report.read_bytes()
+            report.write_bytes(original+b" ")
+            with self.assertRaises(ValueError):verify_attestation(q,jid,env,custodian_key=pub)
+            report.write_bytes(original)
+            with closing(q.connect()) as db,db:db.execute("DELETE FROM worker_start WHERE job_id=?",(jid,))
+            with self.assertRaisesRegex(ValueError,"worker start"):reconcile(q)

@@ -200,25 +200,28 @@ class Budget:
             db.execute("INSERT INTO closed VALUES (?,?,?)",(identity,reason,at.isoformat()))
     def inspect(self):
         with closing(self.connect()) as db,db:
-            db.execute("BEGIN");allocated=self._check(db)
-            if db.execute("PRAGMA foreign_key_check").fetchone(): raise ValueError("ledger reference mismatch")
-            grants=[];at=current()
-            for (identity,) in db.execute("SELECT id FROM grant_record ORDER BY id"):
-                g,admitted=self._grant(db,identity,at)
-                rows=db.execute("SELECT t.seq,t.label,t.input_sha256,t.started_at,o.status,o.result_sha256,o.ended_at FROM trial t LEFT JOIN outcome o ON t.grant_id=o.grant_id AND t.seq=o.seq WHERE t.grant_id=? ORDER BY t.seq",(identity,)).fetchall()
-                if len(rows)>g["attempts"]: raise ValueError("grant allowance exceeded")
-                trials=[]
-                for i,(seq,label,inp,started,status,result,ended) in enumerate(rows,1):
-                    if seq!=i or not hex_value(inp,64) or not admitted<=timestamp(started)<timestamp(g["expires"]):
-                        raise ValueError("trial custody mismatch")
-                    if status is not None and (status not in ("OK","FAILED") or not hex_value(result,64) or timestamp(ended)<timestamp(started)):
-                        raise ValueError("outcome custody mismatch")
-                    trials.append({"seq":seq,"label":label,"input_sha256":inp,"started_at":started,
-                                   "status":status or "UNRESOLVED","result_sha256":result,"ended_at":ended})
-                closure=db.execute("SELECT reason,closed_at FROM closed WHERE grant_id=?",(identity,)).fetchone()
-                if closure and (timestamp(closure[1])<admitted or any(timestamp(t["started_at"])>timestamp(closure[1]) for t in trials)):
-                    raise ValueError("closure custody mismatch")
-                grants.append({"grant_id":identity,"allowance":g["attempts"],"trials":trials,"closure":closure})
-            return {"classification":"SYNTHETIC_ONLY","reserved":allocated,"unallocated":self.policy.ceiling-allocated,
-                    "started":sum(len(g["trials"]) for g in grants),"grants":grants,
-                    "production_admission":False,"holdout_release":False,"promotion":"BLOCKED"}
+            db.execute("BEGIN")
+            return self._inspect(db)
+    def _inspect(self,db):
+        allocated=self._check(db)
+        if db.execute("PRAGMA foreign_key_check").fetchone(): raise ValueError("ledger reference mismatch")
+        grants=[];at=current()
+        for (identity,) in db.execute("SELECT id FROM grant_record ORDER BY id"):
+            g,admitted=self._grant(db,identity,at)
+            rows=db.execute("SELECT t.seq,t.label,t.input_sha256,t.started_at,o.status,o.result_sha256,o.ended_at FROM trial t LEFT JOIN outcome o ON t.grant_id=o.grant_id AND t.seq=o.seq WHERE t.grant_id=? ORDER BY t.seq",(identity,)).fetchall()
+            if len(rows)>g["attempts"]: raise ValueError("grant allowance exceeded")
+            trials=[]
+            for i,(seq,label,inp,started,status,result,ended) in enumerate(rows,1):
+                if seq!=i or not hex_value(inp,64) or not admitted<=timestamp(started)<timestamp(g["expires"]):
+                    raise ValueError("trial custody mismatch")
+                if status is not None and (status not in ("OK","FAILED") or not hex_value(result,64) or timestamp(ended)<timestamp(started)):
+                    raise ValueError("outcome custody mismatch")
+                trials.append({"seq":seq,"label":label,"input_sha256":inp,"started_at":started,
+                               "status":status or "UNRESOLVED","result_sha256":result,"ended_at":ended})
+            closure=db.execute("SELECT reason,closed_at FROM closed WHERE grant_id=?",(identity,)).fetchone()
+            if closure and (timestamp(closure[1])<admitted or any(timestamp(t["started_at"])>timestamp(closure[1]) for t in trials)):
+                raise ValueError("closure custody mismatch")
+            grants.append({"grant_id":identity,"allowance":g["attempts"],"trials":trials,"closure":closure})
+        return {"classification":"SYNTHETIC_ONLY","reserved":allocated,"unallocated":self.policy.ceiling-allocated,
+                "started":sum(len(g["trials"]) for g in grants),"grants":grants,
+                "production_admission":False,"holdout_release":False,"promotion":"BLOCKED"}

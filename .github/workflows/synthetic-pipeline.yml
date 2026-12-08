@@ -1,0 +1,35 @@
+name: Synthetic predictive execution qualification
+on:
+  push:
+    branches: ['codex/**', main]
+    paths:
+      - 'quantedge/synthetic_pipeline.py'
+      - 'quantedge/calibration.py'
+      - 'quantedge/unified_features.py'
+      - 'quantedge/classifier.py'
+      - 'quantedge/tree_classifier.py'
+      - 'quantedge/portfolio.py'
+      - 'quantedge/portfolio_journal.py'
+      - 'quantedge/paper_journal.py'
+      - 'quantedge/admin.py'
+      - 'tests/test_synthetic_pipeline.py'
+      - '.github/workflows/synthetic-pipeline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fabricated-data-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m quantedge.synthetic_pipeline --output data/synthetic-qualification
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-predictive-execution-evidence
+          path: data/synthetic-qualification/
+          retention-days: 30
+          if-no-files-found: error

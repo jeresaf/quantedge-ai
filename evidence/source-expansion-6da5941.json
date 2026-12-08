@@ -1,0 +1,31 @@
+{
+  "run": 46935016448,
+  "commit": "6da5941f8bb90c1e901762edc0dc69db0235c9d7",
+  "status": "SOURCE_INVENTORY_COMPLETE_STRICT_CONTINUITY_BLOCKED",
+  "verified_months_per_symbol": 41,
+  "requested_months_per_symbol": 48,
+  "verified_candles_per_symbol": 29976,
+  "rejected_months": [
+    "2021-02",
+    "2021-03",
+    "2021-04",
+    "2021-08",
+    "2021-09",
+    "2021-12",
+    "2023-03"
+  ],
+  "funding_december_2024": {
+    "BTCUSDT": {
+      "id": "085cf6b3dd09e43cf4bb6e541a1ab97b713e42304c1fa3f044e03e7e1fd5754c",
+      "events": 93,
+      "matched": 744
+    },
+    "ETHUSDT": {
+      "id": "51afeaa37091834ad8acd03ccafb9d8497b9030cc93701839452ef789bce083d",
+      "events": 93,
+      "matched": 744
+    }
+  },
+  "holdout_accessed": false,
+  "promotion": "BLOCKED"
+}

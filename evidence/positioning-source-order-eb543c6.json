@@ -1,0 +1,21 @@
+{
+  "run": 47134184927,
+  "commit": "eb543c6459b7af813f6f8f887eb5f976bb7c12ef",
+  "day": "2024-12-01",
+  "classification": "STRICT_SOURCE_ORDER_BLOCKED",
+  "observations": [
+    {
+      "symbol": "BTCUSDT",
+      "row": 14,
+      "label": "2024-12-01T05:00:00+00:00",
+      "previous": "2024-12-01T05:30:00+00:00"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "row": 8,
+      "label": "2024-12-01T04:00:00+00:00",
+      "previous": "2024-12-01T04:20:00+00:00"
+    }
+  ],
+  "promotion": "BLOCKED"
+}

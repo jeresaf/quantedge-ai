@@ -25,3 +25,32 @@ The fixture contains 22 invented hourly bars with UTC opening timestamps. Signal
 
 ## Next milestone
 Phase 01A canonical instruments and versioned real market data ingestion, only after Phase 00 policy/dependency review. All live features remain out of scope.
+
+## Historical market data candidate (Phase 01A/B)
+
+See [Phase 01 scope and qualification](docs/PHASE_01.md). Read-only public archive importer; strict UTC-day coverage and checksums; no live execution. Run `python -m quantedge.market_data --help`. External acquisition and source qualification remain pending.
+
+### Resumable historical range acquisition
+
+`python -m quantedge.bulk_data BTCUSDT 1h 2024-12-31 2025-01-02 --download` collects a short inclusive UTC range and prints a JSON report. Repeat to verify and reuse pinned datasets. Incomplete ranges return nonzero. See `docs/PHASE_01.md` for qualifications and limitations.
+
+### Phase 01F/H — verified offline replay and features
+
+After collecting a complete date range with `quantedge.bulk_data`, export
+causal features from the pinned data, without contacting the exchange:
+
+```sh
+python3 -m quantedge.research_data BTCUSDT 1h 2024-12-31 2025-01-02 --window 14
+```
+
+Each successful export publishes `features.jsonl` and `manifest.json` under
+`data/features/<artifact-id>/`. The manifest binds the ordered daily dataset
+IDs, feature configuration and output SHA-256. A gap, corrupt archive or
+custody mismatch rejects the export; no partial artifact is published. The
+export is deterministic under the same implementation and inputs. Availability
+is the theoretical exclusive candle end, not measured receipt time; this is
+not sufficient to assume a fill at that same timestamp. Features are trailing
+simple-window SMA, arithmetic close return, population standard deviation of
+returns, simple ATR and simple RSI (not Wilder smoothing). Warm-up and flat
+RSI are null. No paper or real order routes are added. JSONL is an interim
+format, not qualification of Parquet/DuckDB or live streaming.

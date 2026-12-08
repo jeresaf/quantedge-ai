@@ -1,0 +1,41 @@
+name: Retained research evidence review
+on:
+  push:
+    branches: ['codex/**', main]
+    paths:
+      - 'quantedge/ledger_review.py'
+      - 'quantedge/research_program.py'
+      - 'quantedge/artifact_review.py'
+      - 'evidence/research-*-v1.json'
+      - 'tests/test_artifact_review.py'
+      - '.github/workflows/research-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  retained-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download exact retained archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p data/research-review
+          for id in 15636671373 15636254158 15637271891; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 134217728 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "data/research-review/$id.zip"
+          done
+      - name: Verify archive digests and underlying experiment ledgers
+        run: |
+          python -m quantedge.artifact_review data/research-review | tee data/research-review/review.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retained-research-evidence-review
+          path: data/research-review/review.json
+          retention-days: 30
+          if-no-files-found: error

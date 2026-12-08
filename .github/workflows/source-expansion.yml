@@ -1,0 +1,31 @@
+name: Historical expansion and derivatives source qualification
+on:
+  push:
+    branches: ['codex/**', main]
+    paths:
+      - 'quantedge/funding_data.py'
+      - 'quantedge/source_expansion.py'
+      - 'quantedge/monthly_data.py'
+      - 'quantedge/market_data.py'
+      - 'tests/test_funding_data.py'
+      - '.github/workflows/source-expansion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  four-year-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m quantedge.source_expansion
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-expansion-manifests
+          path: data/source-expansion/*.json
+          retention-days: 30
+          if-no-files-found: error

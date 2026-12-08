@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "qualification": "PUBLIC_SOURCE_STRUCTURAL_SMOKE",
+  "commit": "8b62d655d7695ef58af02f11507b5da41cfdee5b",
+  "run_id": 46923340303,
+  "job_id": 143610970476,
+  "result": "success",
+  "dates": [
+    "2024-12-31",
+    "2025-01-01"
+  ],
+  "interval": "1h",
+  "datasets": [
+    {
+      "symbol": "BTCUSDT",
+      "ids": [
+        "923b47bc8a9ea5db28419eaba2f521579b103466b1f3a004e2f9dc78b51b792d",
+        "6187cebeed03d6d1952045df2d062152a7f781bca6ad44baa9d1e546556b7c81"
+      ],
+      "features": "3a66b29edc0e7c50f1f4bf18f1e618d25bcc584fa62f5c4c97c6b8eb4a6206a2"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "ids": [
+        "9a22bb24206b17af6f728688c1c988ac0827ae4b1557254e7be6f8429ca21881",
+        "0c48d72aa7bbe2b78228a5f49c187a55a855873009e6d36c47c4271c66501c17"
+      ],
+      "features": "3d02c6bb516ace6ad314151848f424a4b7544d184ebaadc1043afded694404f4"
+    }
+  ],
+  "all_reused": true,
+  "rows_expected": 96,
+  "limitations": "Four days of strict structural validation across two instruments; raw bytes retained only in ephemeral runner; no independent custody, economic validation or profitability claim."
+}

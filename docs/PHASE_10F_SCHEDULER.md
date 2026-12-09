@@ -1,0 +1,7 @@
+# Phase 10F.1 — bounded synthetic supervisor
+
+The Python supervisor API polls the signed synthetic queue and records durable cycle start and completion outcomes in the same trusted SQLite database. Each cycle invokes recovery and processes at most one previously authorized job. Existing atomic reservation, lease, signed admission and subprocess controls are unchanged. No grant issuance, automatic retry, refund, external data, holdout release, model API or real orders.
+
+Polling accepts 1–10000 cycles and 1–300 seconds between cycles. Cooperative stop acts between cycles, not during a child process. History is capped at 100000 records and fails closed at capacity. Exceptions stop the invocation and are recorded as ERROR if storage remains writable. A process crash may leave RUNNING records; these indicate incomplete observations, not verified worker liveness. Multiple supervisors can poll concurrently; queue claims remain unique. Health reports counts and latest cycle, not an authenticated heartbeat. The database, local clock and filesystem remain trusted.
+
+Tests exercise real signed queue and subprocess completion, restart without retry, expired claim recovery, invalid configuration, error persistence and cooperative stop. Hosted qualification is required. No local testing was performed by the assistant. Service installation, OS/container isolation, authenticated heartbeats, external data ingestion and production admission remain pending. Research freeze remains active.

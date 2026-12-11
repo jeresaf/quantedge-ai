@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Hosted disposable fixtures only; no production promotion.
+set -euo pipefail
+root="${1:?fresh evidence root required}"
+scanner="${2:?verified scanner path required}"
+mkdir "$root"
+root="$(realpath "$root")"
+baseline="$(awk '$1=="FROM"{print $2}' deployment/Dockerfile)"
+[[ "$baseline" =~ ^python@sha256:[0-9a-f]{64}$ ]]
+docker pull --platform linux/amd64 python:3.13-slim-bookworm
+candidate="$(docker image inspect python:3.13-slim-bookworm --format '{{index .RepoDigests 0}}')"
+[[ "$candidate" =~ @sha256:[0-9a-f]{64}$ ]]
+docker build --platform linux/amd64 -f deployment/Dockerfile -t quantedge-comparison:baseline .
+docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$candidate" -f deployment/Dockerfile.comparison -t quantedge-comparison:candidate .
+for kind in baseline candidate; do
+  out="$root/$kind"
+  mkdir "$out"
+  image="$(docker image inspect "quantedge-comparison:$kind" --format '{{.Id}}')"
+  base="$baseline"
+  if [[ "$kind" == candidate ]]; then base="$candidate"; fi
+  docker run --rm --network none --entrypoint dpkg-query "$image" -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' | awk -F '\t' '$4=="installed"{OFS="\t";print $1,$2,$3}' > "$out/os-packages.tsv"
+  docker run --rm --network none --entrypoint python "$image" -c 'import importlib.metadata as m,json; print(json.dumps(sorted(({"name":d.metadata["Name"],"version":d.version} for d in m.distributions()),key=lambda d:d["name"].lower())))' > "$out/python-packages.json"
+  python3 deployment/release_inventory.py --commit "$(git rev-parse HEAD)" --base "$base" --image "$image" --os-packages "$out/os-packages.tsv" --python-packages "$out/python-packages.json" --output "$out"
+  docker save "$image" -o "$root/runtime.tar"
+  "$scanner" image --skip-db-update --input "$root/runtime.tar" --scanners vuln --format json --output "$out/vulnerabilities.json" --timeout 10m
+  rm "$root/runtime.tar"
+  python3 deployment/vulnerability_gate.py "$out"
+  fixture="$(mktemp -d)"
+  chmod 755 "$fixture"
+  mkdir -m 700 "$fixture/state"
+  PYTHONPATH=. python3 deployment/signed_smoke.py prepare "$fixture/state" "$fixture/policy.json"
+  chmod 444 "$fixture/policy.json"
+  sudo chown -R 10001:10001 "$fixture/state"
+  args=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --init --pids-limit 64 --memory 1024m --cpus 1 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 --user 10001:10001 -v "$fixture/state:/state" -v "$fixture/policy.json:/policy.json:ro")
+  docker run "${args[@]}" "$image" --root /state --policy /policy.json --cycles 1 > "$out/first.json"
+  docker run "${args[@]}" "$image" --root /state --policy /policy.json --cycles 1 > "$out/restart.json"
+  python3 -c 'import json,sys; a,b=[json.load(open(p)) for p in sys.argv[1:]]; assert a["outcomes"]=={"COMPLETE":1} and b["outcomes"]=={"IDLE":1}; assert all(r["real_orders"]==0 and r["production_admission"] is False for r in (a,b))' "$out/first.json" "$out/restart.json"
+  sudo chown -R "$(id -u):$(id -g)" "$fixture/state"
+  PYTHONPATH=. python3 deployment/signed_smoke.py verify "$fixture/state" "$fixture/policy.json" > "$out/signed-verification.json"
+  rm -rf "$fixture"
+done
+python3 - "$root" <<'PY'
+import json,sys
+from pathlib import Path
+root=Path(sys.argv[1])
+rows={k:json.loads((root/k/"security-decision.json").read_text()) for k in ("baseline","candidate")}
+result={"classification":"COMPARATIVE_CANDIDATE_EVIDENCE_ONLY","runtimes":rows,"promotion":"BLOCKED","production_admission":False,"real_orders":0}
+(root/"comparison.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+print(json.dumps(result,sort_keys=True))
+PY

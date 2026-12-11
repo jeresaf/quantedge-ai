@@ -44,6 +44,8 @@ def assess(report,expected):
             if "/" not in name:
                 name=name.lower().replace("_","-")
             version=pkg.get("Version","")
+            if name=="golang.org/x/crypto" and isinstance(version,str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",version):
+                version="v"+version
             observed.setdefault(name,set()).add(version)
         for v in result.get("Vulnerabilities") or []:
             severity=v.get("Severity","UNKNOWN")
@@ -95,7 +97,7 @@ def main():
         (a.output/"observed-requirements.txt").write_text("".join(
             f"{n}=={r['version']} --hash=sha256:{r['sha256']}\n" for n,r in sorted(records.items())))
     else:
-        expected=EXPECTED if a.scope=="python" else {"stdlib":a.go_version}
+        expected=EXPECTED if a.scope=="python" else {"stdlib":a.go_version,"golang.org/x/crypto":"v0.59.0"}
         if a.scope=="age" and (a.go_version!="v1.27.5" or a.age_module_report is None):
             raise ValueError("pinned Go version and independent age module scan required")
         raw=a.report.read_bytes()

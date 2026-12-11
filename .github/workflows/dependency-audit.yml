@@ -38,6 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           bash deployment/build_custody_tools.sh "$RUNNER_TEMP/custody-tools" | tee "$RUNNER_TEMP/audit-evidence/age-build.txt"
+          cp "$RUNNER_TEMP/custody-tools/"build.go.* "$RUNNER_TEMP/custody-tools/"*build.txt "$RUNNER_TEMP/custody-tools/build-modules.txt" "$RUNNER_TEMP/audit-evidence/"
           export PATH="$RUNNER_TEMP/custody-tools:$PATH"
           echo "$RUNNER_TEMP/custody-tools" >> "$GITHUB_PATH"
           go version > "$RUNNER_TEMP/audit-evidence/go-version.txt"
@@ -76,7 +77,7 @@ jobs:
             fi
           done
           cd "$out"
-          sha256sum ./*.json ./*.txt ./*.sha256 > SHA256SUMS
+          sha256sum ./*.json ./*.txt ./*.sha256 ./build.go.mod ./build.go.sum > SHA256SUMS
           sha256sum --check SHA256SUMS
           test "$failure" = 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -22,6 +22,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/operational-evidence"
           PYTHONPATH=. python deployment/operational_workload.py | tee "$RUNNER_TEMP/operational-evidence/workload.json"
           PYTHONPATH=. python deployment/interruption_rehearsal.py | tee "$RUNNER_TEMP/operational-evidence/interruption.json"
+          PYTHONPATH=. python deployment/interruption_rehearsal.py --real-clock | tee "$RUNNER_TEMP/operational-evidence/real-time-interruption.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: synthetic-operational-workload

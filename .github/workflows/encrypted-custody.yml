@@ -3,11 +3,15 @@ on:
   push:
     paths:
       - 'quantedge/**'
+      - 'deployment/build_custody_tools.sh'
+      - 'deployment/custody_fixture.py'
       - 'tests/**'
       - '.github/workflows/encrypted-custody.yml'
   pull_request:
     paths:
       - 'quantedge/**'
+      - 'deployment/build_custody_tools.sh'
+      - 'deployment/custody_fixture.py'
       - 'tests/**'
       - '.github/workflows/encrypted-custody.yml'
 permissions:

@@ -138,9 +138,11 @@ def restore(source,destination,policy,*,expected_sha256):
     dest=_destination(source,destination)
     manifest=source/MANIFEST
     record=_record(manifest)
-    if record["sha256"]!=expected_sha256:
+    with manifest.open("rb") as stream:
+        raw=stream.read(MAX_FILE+1)
+    if len(raw)>MAX_FILE or record["sha256"]!=expected_sha256 or sha256(raw).hexdigest()!=expected_sha256:
         raise ValueError("backup manifest digest mismatch")
-    body=json.loads(manifest.read_bytes())
+    body=json.loads(raw)
     if body.get("schema")!=1 or body.get("classification")!="TERMINAL_SYNTHETIC_SNAPSHOT_ONLY" or body.get("production_admission") is not False:
         raise ValueError("invalid backup manifest")
     names=_members(source)
@@ -156,5 +158,7 @@ def restore(source,destination,policy,*,expected_sha256):
             raise ValueError("restored state mismatch")
         if dest.exists() or dest.is_symlink():
             raise FileExistsError("destination appeared")
+        (stage/MANIFEST).write_bytes(raw)
+        (stage/MANIFEST).chmod(0o600)
         os.rename(stage,dest)
     return body["summary"]

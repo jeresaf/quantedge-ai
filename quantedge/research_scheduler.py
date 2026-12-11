@@ -2,6 +2,7 @@
 from collections import Counter
 from contextlib import closing
 from threading import Event
+from .supervisor_lock import ownership
 from .research_queue import Queue
 from .research_worker import work_once
 from .signed_budget import current
@@ -13,6 +14,10 @@ def run(queue, *, cycles=1, interval=5, stop=None):
         raise ValueError("invalid cycle count")
     if type(interval) is not int or not 1 <= interval <= 300:
         raise ValueError("invalid polling interval")
+    with ownership(queue.root):
+        return _run_owned(queue, cycles, interval, stop)
+
+def _run_owned(queue, cycles, interval, stop):
     stop = Event() if stop is None else stop
     with closing(queue.connect()) as db, db:
         queue._check(db)
@@ -20,6 +25,9 @@ def run(queue, *, cycles=1, interval=5, stop=None):
             id INTEGER PRIMARY KEY, started TEXT NOT NULL, ended TEXT,
             outcome TEXT NOT NULL CHECK(outcome IN ('RUNNING','IDLE','COMPLETE',
             'FAILED','INTERRUPTED','EXPIRED','ERROR')))""")
+        # Exclusive local ownership proves previous supervisors have exited,
+        # not that any orphan child has exited. Existing job leases still apply.
+        db.execute("UPDATE scheduler_cycle SET ended=?, outcome='INTERRUPTED' WHERE outcome='RUNNING'", (current().isoformat(),))
     outcomes = Counter()
     for i in range(cycles):
         if stop.is_set():

@@ -1,0 +1,5 @@
+# Phase 10F.2 — local supervisor ownership
+
+A POSIX advisory lock serializes scheduler invocations on a trusted local filesystem. The lock file is never unlinked by the application; the kernel releases the descriptor on process exit. Reject symlinks, nonregular files, foreign ownership, multiple hard links and group/other permissions. On acquisition, incomplete scheduler cycle observations are marked INTERRUPTED. Queue claim expiry and budget reservation rules are unchanged; no retry or refund. A surviving child may still run until its existing bounds expire. Direct queue/worker callers are not constrained by the supervisor lock.
+
+Requires cooperative callers all upgraded to this version, a trusted directory and local POSIX filesystem supporting flock. Do not remove or replace the lock file while running. No distributed fencing, remote authentication, verified worker heartbeat, container isolation or service deployment. Health remains observational. No real orders or production admission. Hosted tests must qualify exclusion, process exit, stale cycle recovery and symlink rejection. Local testing deferred.

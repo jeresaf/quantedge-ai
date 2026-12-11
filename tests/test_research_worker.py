@@ -111,5 +111,13 @@ class WorkerTests(unittest.TestCase):
             report.write_bytes(original+b" ")
             with self.assertRaises(ValueError):verify_attestation(q,jid,env,custodian_key=pub)
             report.write_bytes(original)
-            with closing(q.connect()) as db,db:db.execute("DELETE FROM worker_start WHERE job_id=?",(jid,))
+            # Keep foreign-key enforcement enabled; remove the dependent
+            # activity record before injecting missing worker-start evidence.
+            import sqlite3
+            with self.assertRaises(sqlite3.IntegrityError):
+                with closing(q.connect()) as db,db:
+                    db.execute("DELETE FROM worker_start WHERE job_id=?",(jid,))
+            with closing(q.connect()) as db,db:
+                self.assertEqual(db.execute("DELETE FROM worker_activity WHERE job_id=?",(jid,)).rowcount,1)
+                self.assertEqual(db.execute("DELETE FROM worker_start WHERE job_id=?",(jid,)).rowcount,1)
             with self.assertRaisesRegex(ValueError,"worker start"):reconcile(q)

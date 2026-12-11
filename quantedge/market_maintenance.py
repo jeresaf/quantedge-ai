@@ -1,0 +1,94 @@
+"""Separate public archive maintenance; never admits research or orders."""
+import argparse
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import signal
+from threading import Event
+from .admission import protect_dates
+from .bulk_data import collect
+from .market_data import ASSETS, INTERVALS, ArchiveSpec
+from .supervisor_lock import ownership
+
+def bounds(symbol, interval, floor, today, lookback, lag):
+    ArchiveSpec(symbol, interval, floor)
+    if type(today) is not date or type(lookback) is not int or not 1 <= lookback <= 31:
+        raise ValueError("invalid rolling window")
+    if type(lag) is not int or not 1 <= lag <= 7:
+        raise ValueError("invalid archive publication lag")
+    end = today - timedelta(days=lag)
+    if floor > end:
+        raise ValueError("no eligible completed dates")
+    start = max(floor, end-timedelta(days=lookback-1))
+    protect_dates(start,end)
+    return start,end
+
+def run(symbol, interval, floor, root, *, lookback=7, lag=2,
+        cycles=1, poll_seconds=3600, stop=None, collector=collect,
+        today=lambda:datetime.now(timezone.utc).date()):
+    if type(cycles) is not int or not 1 <= cycles <= 168:
+        raise ValueError("invalid cycle count")
+    if type(poll_seconds) is not int or not 300 <= poll_seconds <= 86400:
+        raise ValueError("invalid polling interval")
+    bounds(symbol,interval,floor,today(),lookback,lag)
+    stop = Event() if stop is None else stop
+    root = Path(root)
+    if root.is_symlink():
+        raise ValueError("unsafe archive root")
+    root.mkdir(parents=True,exist_ok=True)
+    root = root.resolve()
+    counts = Counter()
+    last = None
+    complete = True
+    with ownership(root):
+        for i in range(cycles):
+            if stop.is_set():
+                break
+            start,end = bounds(symbol,interval,floor,today(),lookback,lag)
+            catalog = root/"catalog.sqlite3"
+            if catalog.is_symlink() or (catalog.exists() and not catalog.is_file()):
+                raise ValueError("unsafe archive catalog")
+            last = collector(symbol,interval,start,end,root)
+            counts.update(r["status"] for r in last["days"])
+            # Stop on any incomplete range, including rate limiting or custody
+            # failure. A later operator invocation may recover missing pins.
+            if not last["complete"]:
+                complete = False
+                break
+            if i+1 < cycles and stop.wait(poll_seconds):
+                break
+    return {"classification":"STRUCTURAL_ARCHIVE_MAINTENANCE_ONLY",
+            "complete":complete,"cycles_requested":cycles,"counts":dict(counts),
+            "last_cycle":last,"production_admission":False,"promotion":"BLOCKED",
+            "real_orders":0}
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("symbol",choices=ASSETS)
+    p.add_argument("interval",choices=INTERVALS)
+    p.add_argument("--floor",required=True,type=date.fromisoformat)
+    p.add_argument("--root",required=True,type=Path)
+    p.add_argument("--download",required=True,action="store_true")
+    p.add_argument("--lookback",type=int,default=7)
+    p.add_argument("--lag",type=int,default=2)
+    p.add_argument("--cycles",type=int,default=1)
+    p.add_argument("--poll-seconds",type=int,default=3600)
+    a=p.parse_args(argv)
+    os.umask(0o077)
+    stop=Event()
+    def shutdown(signum,frame):
+        stop.set()
+    old={sig:signal.signal(sig,shutdown) for sig in (signal.SIGINT,signal.SIGTERM)}
+    try:
+        result=run(a.symbol,a.interval,a.floor,a.root,lookback=a.lookback,
+                   lag=a.lag,cycles=a.cycles,poll_seconds=a.poll_seconds,stop=stop)
+        print(json.dumps(result,sort_keys=True),flush=True)
+        return 0 if result["complete"] else 1
+    finally:
+        for sig,handler in old.items():
+            signal.signal(sig,handler)
+
+if __name__=="__main__":
+    raise SystemExit(main())

@@ -10,6 +10,8 @@ import json
 
 from .market_data import ASSETS, INTERVALS, ArchiveSpec, download, retain, parse_archive, MAX_BYTES
 
+from .supervisor_lock import ownership
+
 MAX_DAYS = 3660
 
 
@@ -92,11 +94,23 @@ def collect(symbol, interval, start, end, root, *, attempts=3, fetch=download, s
     from .admission import protect_dates
     protect_dates(start,end)
     root = Path(root)
+    if root.is_symlink():
+        raise ValueError('unsafe archive root')
     marker = root / 'backup-manifest.json'
     if marker.exists() or marker.is_symlink():
         raise PermissionError('offline archive snapshot cannot acquire data')
     root.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(root / 'catalog.sqlite3', timeout=30)
+    with ownership(root.resolve()):
+        return _collect_owned(symbol, interval, start, end, root, attempts=attempts, fetch=fetch, sleep=sleep)
+
+
+def _collect_owned(symbol, interval, start, end, root, *, attempts=3, fetch=download, sleep=time.sleep):
+    # Internal entry point: caller holds archive ownership for the entire cycle.
+    root = Path(root)
+    catalog = root / 'catalog.sqlite3'
+    if catalog.is_symlink() or (catalog.exists() and not catalog.is_file()):
+        raise ValueError('unsafe archive catalog')
+    db = sqlite3.connect(catalog, timeout=30)
     records = []
     rate_limited = False
     try:

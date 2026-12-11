@@ -11,6 +11,7 @@ from .admission import protect_dates
 from .bulk_data import collect
 from .market_data import ASSETS, INTERVALS, ArchiveSpec
 from .supervisor_lock import ownership
+from .maintenance_history import History, require_space, DEFAULT_FREE_BYTES
 
 def bounds(symbol, interval, floor, today, lookback, lag):
     ArchiveSpec(symbol, interval, floor)
@@ -27,6 +28,7 @@ def bounds(symbol, interval, floor, today, lookback, lag):
 
 def run(symbol, interval, floor, root, *, lookback=7, lag=2,
         cycles=1, poll_seconds=3600, stop=None, collector=collect,
+        minimum_free_bytes=DEFAULT_FREE_BYTES,
         today=lambda:datetime.now(timezone.utc).date()):
     if type(cycles) is not int or not 1 <= cycles <= 168:
         raise ValueError("invalid cycle count")
@@ -43,6 +45,8 @@ def run(symbol, interval, floor, root, *, lookback=7, lag=2,
     last = None
     complete = True
     with ownership(root):
+        history = History(root)
+        history.recover()
         for i in range(cycles):
             if stop.is_set():
                 break
@@ -50,8 +54,17 @@ def run(symbol, interval, floor, root, *, lookback=7, lag=2,
             catalog = root/"catalog.sqlite3"
             if catalog.is_symlink() or (catalog.exists() and not catalog.is_file()):
                 raise ValueError("unsafe archive catalog")
-            last = collector(symbol,interval,start,end,root)
-            counts.update(r["status"] for r in last["days"])
+            cid = history.start(symbol,interval,start,end)
+            cycle_counts = Counter()
+            outcome = "ERROR"
+            try:
+                require_space(root,(end-start).days+1,minimum_free_bytes)
+                last = collector(symbol,interval,start,end,root)
+                cycle_counts.update(r["status"] for r in last["days"])
+                outcome = "COMPLETE" if last["complete"] else "INCOMPLETE"
+            finally:
+                history.finish(cid,outcome,cycle_counts)
+            counts.update(cycle_counts)
             # Stop on any incomplete range, including rate limiting or custody
             # failure. A later operator invocation may recover missing pins.
             if not last["complete"]:
@@ -75,6 +88,7 @@ def main(argv=None):
     p.add_argument("--lag",type=int,default=2)
     p.add_argument("--cycles",type=int,default=1)
     p.add_argument("--poll-seconds",type=int,default=3600)
+    p.add_argument("--minimum-free-bytes",type=int,default=DEFAULT_FREE_BYTES)
     a=p.parse_args(argv)
     os.umask(0o077)
     stop=Event()
@@ -83,7 +97,8 @@ def main(argv=None):
     old={sig:signal.signal(sig,shutdown) for sig in (signal.SIGINT,signal.SIGTERM)}
     try:
         result=run(a.symbol,a.interval,a.floor,a.root,lookback=a.lookback,
-                   lag=a.lag,cycles=a.cycles,poll_seconds=a.poll_seconds,stop=stop)
+                   lag=a.lag,cycles=a.cycles,poll_seconds=a.poll_seconds,stop=stop,
+                   minimum_free_bytes=a.minimum_free_bytes)
         print(json.dumps(result,sort_keys=True),flush=True)
         return 0 if result["complete"] else 1
     finally:

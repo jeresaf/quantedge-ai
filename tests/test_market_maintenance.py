@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from urllib.error import HTTPError
 import unittest
+from unittest.mock import patch
 from quantedge.admission import AdmissionBlocked
 from quantedge.bulk_data import collect
 from quantedge.market_maintenance import bounds, run
@@ -16,8 +17,10 @@ class MaintenanceTests(unittest.TestCase):
     def execute(self,root,fetch,**kwargs):
         def collector(*args):
             return collect(*args,fetch=fetch,sleep=lambda _:None)
-        return run("BTCUSDT","1h",self.floor,root,lookback=3,lag=2,
-                   today=lambda:self.today,collector=collector,**kwargs)
+        with patch("quantedge.maintenance_history.shutil.disk_usage") as usage:
+            usage.return_value.free=2*1024**3
+            return run("BTCUSDT","1h",self.floor,root,lookback=3,lag=2,
+                       today=lambda:self.today,collector=collector,**kwargs)
 
     def test_missing_pin_recovery_and_restart(self):
         with TemporaryDirectory() as root:

@@ -62,6 +62,19 @@ def assess(report,expected):
                             else "NO_BLOCKING_FINDINGS_REPORTED",
             "release_authorized":False,"production_admission":False}
 
+def apply_age_module(result,raw):
+    module=json.loads(raw)
+    if not isinstance(module,dict) or set(module)-{"vulns"} or not isinstance(module.get("vulns",[]),list):
+        raise ValueError("invalid OSV module query response")
+    if any(not isinstance(v,dict) or not isinstance(v.get("id"),str) or not v["id"] for v in module.get("vulns",[])):
+        raise ValueError("invalid module vulnerability identity")
+    result=dict(result,age_module={"name":"filippo.io/age","version":"v1.4.0",
+                "source":"OSV exact-version query","report_sha256":sha256(raw).hexdigest(),
+                "findings":[v["id"] for v in module.get("vulns",[])]})
+    if result["age_module"]["findings"]:
+        result["security_gate"]="BLOCKED"
+    return result
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="action",required=True)
@@ -90,16 +103,7 @@ def main():
         result["report_sha256"]=sha256(raw).hexdigest()
         if a.scope=="age":
             module_raw=a.age_module_report.read_bytes()
-            module=json.loads(module_raw)
-            if not isinstance(module,dict) or set(module)-{"vulns"} or not isinstance(module.get("vulns",[]),list):
-                raise ValueError("invalid OSV module query response")
-            if any(not isinstance(v,dict) or not v.get("id") for v in module.get("vulns",[])):
-                raise ValueError("invalid module vulnerability identity")
-            result["age_module"]={"name":"filippo.io/age","version":"v1.4.0",
-                                  "source":"OSV exact-version query","report_sha256":sha256(module_raw).hexdigest(),
-                                  "findings":[v["id"] for v in module.get("vulns",[])]}
-            if result["age_module"]["findings"]:
-                result["security_gate"]="BLOCKED"
+            result=apply_age_module(result,module_raw)
         a.output.write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
         print(json.dumps(result,sort_keys=True))
         if result["missing_coverage"]:

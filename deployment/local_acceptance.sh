@@ -51,8 +51,9 @@ PY
 python deployment/portable_recovery.py recover "$out/transfer" "$out/restored" --research "$research" --archive "$archive" | tee "$out/recovery.json"
 # Dedicated restricted container fixture. No operational mounts.
 state="$(mktemp -d)"
+export COMPOSE_PROJECT_NAME="quantedge-acceptance-$(basename "$state" | tr -cd "a-zA-Z0-9" | tr "[:upper:]" "[:lower:]")"
 chmod 755 "$state"
-trap 'sudo chown -R "$(id -u):$(id -g)" "$state"; rm -rf "$state"' EXIT
+trap 'docker compose -f deployment/compose.yaml down >/dev/null 2>&1 || true; sudo chown -R "$(id -u):$(id -g)" "$state"; rm -rf "$state"' EXIT
 export QUANTEDGE_STATE_DIR="$state/ledger"
 export QUANTEDGE_POLICY_FILE="$state/policy.json"
 mkdir -m 700 "$QUANTEDGE_STATE_DIR"

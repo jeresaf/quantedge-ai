@@ -2,7 +2,7 @@
 import argparse
 import json
 from pathlib import Path
-import subprocess
+from deployment.custody_fixture import classic_key
 from tempfile import TemporaryDirectory
 from quantedge.encrypted_backup import encrypt,restore
 from quantedge.research_backup import backup
@@ -23,9 +23,7 @@ def rehearse(root,policy_file):
     with TemporaryDirectory() as tmp:
         p=Path(tmp)
         key=p/"identity.txt"
-        subprocess.run(["age-keygen","-o",str(key)],check=True,capture_output=True)
-        key.chmod(0o600)
-        recipient=subprocess.check_output(["age-keygen","-y",str(key)],text=True).strip()
+        recipient=classic_key(key)
         expected=backup(q,p/"snapshot")
         encrypt(p/"snapshot",p/"snapshot.age",recipient=recipient,expected_sha256=expected)
         restore(p/"snapshot.age",p/"restored",identity=key,expected_sha256=expected,policy=policy)

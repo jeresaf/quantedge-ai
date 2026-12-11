@@ -39,6 +39,13 @@ jobs:
           "$scanner" image --input "$RUNNER_TEMP/runtime.tar" --scanners vuln --format json --output "$RUNNER_TEMP/runtime-evidence/vulnerabilities.json" --timeout 10m
           "$scanner" version > "$RUNNER_TEMP/runtime-evidence/scanner-version.txt"
           python3 deployment/vulnerability_gate.py "$RUNNER_TEMP/runtime-evidence"
+      - name: Bind runtime evidence files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/runtime-evidence"
+          sha256sum build-evidence.json runtime.spdx.json os-packages.tsv python-packages.json python-version.txt openssl-version.txt vulnerabilities.json scanner-version.txt security-decision.json vulnerability-triage.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -46,3 +53,27 @@ jobs:
           path: ${{ runner.temp }}/runtime-evidence
           if-no-files-found: error
           retention-days: 30
+
+  attest-evidence:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: runtime-supply-chain-inventory
+          path: evidence
+      - name: Verify retained evidence hashes
+        run: cd evidence && sha256sum --check SHA256SUMS
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: evidence/SHA256SUMS
+      - name: Verify GitHub evidence attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify evidence/SHA256SUMS --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-inventory.yml"

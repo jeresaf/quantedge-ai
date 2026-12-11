@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 import unittest
 from unittest.mock import patch
 from quantedge.admission import AdmissionBlocked
-from quantedge.bulk_data import collect
+from quantedge.bulk_data import _collect_owned
 from quantedge.market_maintenance import bounds, run
 from test_market_data import fixture
 
@@ -16,7 +16,7 @@ class MaintenanceTests(unittest.TestCase):
 
     def execute(self,root,fetch,**kwargs):
         def collector(*args):
-            return collect(*args,fetch=fetch,sleep=lambda _:None)
+            return _collect_owned(*args,fetch=fetch,sleep=lambda _:None)
         with patch("quantedge.maintenance_history.shutil.disk_usage") as usage:
             usage.return_value.free=2*1024**3
             return run("BTCUSDT","1h",self.floor,root,lookback=3,lag=2,
@@ -85,3 +85,6 @@ class MaintenanceTests(unittest.TestCase):
             result=self.execute(root,forbidden,stop=stop)
             self.assertEqual(result["counts"],{})
             self.assertIsNone(result["last_cycle"])
+            self.assertFalse(result["complete"])
+            self.assertTrue(result["stopped"])
+            self.assertEqual(result["cycles_completed"],0)

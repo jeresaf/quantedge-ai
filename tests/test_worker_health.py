@@ -74,3 +74,39 @@ class WorkerHealthTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     inspect(q, stale_seconds=value)
             self.assertEqual(inspect(q)["jobs"], [])
+
+    def test_live_heartbeat_clock_sampled_inside_write_lock(self):
+        import sqlite3
+        from unittest.mock import patch
+        with TemporaryDirectory() as root:
+            q=Queue(root,self.policy)
+            at=current()
+            jid=q.submit(self.envelope(at),at=at)
+            token=q.claim(at=at)["token"]
+            q.start_worker(jid,token,at=at)
+            def locked_clock():
+                with closing(sqlite3.connect(q.path,timeout=0)) as other:
+                    with self.assertRaises(sqlite3.OperationalError):
+                        other.execute("BEGIN IMMEDIATE")
+                return at+timedelta(seconds=1)
+            with patch("quantedge.research_queue.current",side_effect=locked_clock):
+                q.heartbeat(jid,token)
+            self.assertEqual(inspect(q,at=at+timedelta(seconds=1))["jobs"][0]["last_seen"],
+                             (at+timedelta(seconds=1)).isoformat())
+
+    def test_trial_admission_resamples_after_signature_validation(self):
+        from unittest.mock import patch
+        from quantedge.signed_pipeline import STAGES
+        with TemporaryDirectory() as root:
+            q=Queue(root,self.policy)
+            at=current()
+            jid=q.submit(self.envelope(at),at=at)
+            token=q.claim(at=at)["token"]
+            q.start_worker(jid,token,at=at)
+            before=at+timedelta(seconds=LEASE_SECONDS-1)
+            deadline=at+timedelta(seconds=LEASE_SECONDS)
+            with patch("quantedge.signed_budget.current",side_effect=[before,deadline]):
+                with self.assertRaises(PermissionError):
+                    q.budget._begin(jid,STAGES[0],"a"*64,guard=q.guard(jid,token))
+            self.assertEqual(q.budget.inspect()["started"],0)
+            self.assertEqual(inspect(q,at=deadline)["jobs"][0]["last_seen"],at.isoformat())

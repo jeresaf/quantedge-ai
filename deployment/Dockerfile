@@ -1,5 +1,6 @@
-# Candidate runtime: base digest and package versions require release qualification.
-FROM python:3.13-slim
+# Candidate default; qualification supplies a registry-resolved immutable digest.
+ARG BASE_IMAGE=python:3.13-slim
+FROM ${BASE_IMAGE}
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 quantedge && useradd -u 10001 -g 10001 -M quantedge
 WORKDIR /app

@@ -122,9 +122,10 @@ class Queue:
         db.execute("INSERT INTO worker_activity VALUES (?,?) ON CONFLICT(job_id) DO UPDATE SET last_seen=excluded.last_seen",(jid,at.isoformat()))
     def heartbeat(self,jid,token,*,at=None):
         self.require_operational()
-        at=current() if at is None else clock(at)
         with closing(self.connect()) as db,db:
-            db.execute("BEGIN IMMEDIATE");self._activity(db,jid,token,at)
+            db.execute("BEGIN IMMEDIATE")
+            at=current() if at is None else clock(at)
+            self._activity(db,jid,token,at)
     def guard(self,jid,token):
         def check(db,at):
             self._activity(db,jid,token,at)

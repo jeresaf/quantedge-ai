@@ -62,3 +62,13 @@ class DependencyAuditTests(unittest.TestCase):
         for raw in (b'[]',b'{"error":"unavailable"}',b'{"vulns":[{}]}',b'{"vulns":null}'):
             with self.assertRaises(ValueError):
                 audit.apply_age_module(clean,raw)
+
+    def test_patched_crypto_coverage_requires_exact_version(self):
+        expected={"stdlib":"v1.27.5","golang.org/x/crypto":"v0.59.0"}
+        report={"SchemaVersion":2,"Results":[{"Packages":[{"Name":"stdlib","Version":"v1.27.5"},
+                {"Name":"golang.org/x/crypto","Version":"0.59.0"}]}]}
+        self.assertEqual(audit.assess(report,expected)["missing_coverage"],{})
+        report["Results"][0]["Packages"][1]["Version"]="v0.55.0"
+        result=audit.assess(report,expected)
+        self.assertEqual(result["missing_coverage"],{"golang.org/x/crypto":"v0.59.0"})
+        self.assertEqual(result["security_gate"],"BLOCKED")

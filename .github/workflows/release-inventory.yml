@@ -20,7 +20,7 @@ jobs:
           image="$(docker image inspect quantedge-inventory --format '{{.Id}}')"
           mkdir -p "$RUNNER_TEMP/runtime-evidence"
           docker run --rm --network none --entrypoint dpkg-query "$image" -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' | awk -F '\t' '$4=="installed"{OFS="\t";print $1,$2,$3}' > "$RUNNER_TEMP/os-packages.tsv"
-          docker run --rm --network none --entrypoint python "$image" -m pip list --format=json --disable-pip-version-check > "$RUNNER_TEMP/python-packages.json"
+          docker run --rm --network none --entrypoint python "$image" -c 'import importlib.metadata as m,json; print(json.dumps(sorted(({"name":d.metadata["Name"],"version":d.version} for d in m.distributions()),key=lambda d:d["name"].lower())))' > "$RUNNER_TEMP/python-packages.json"
           python3 deployment/release_inventory.py --commit "$(git rev-parse HEAD)" --base "$base" --image "$image" --os-packages "$RUNNER_TEMP/os-packages.tsv" --python-packages "$RUNNER_TEMP/python-packages.json" --output "$RUNNER_TEMP/runtime-evidence"
           cp "$RUNNER_TEMP/os-packages.tsv" "$RUNNER_TEMP/python-packages.json" "$RUNNER_TEMP/runtime-evidence/"
           docker run --rm --network none --entrypoint python "$image" --version > "$RUNNER_TEMP/runtime-evidence/python-version.txt"

@@ -1,0 +1,13 @@
+# Comparative qualification ONLY. Never selected by deployment/compose.yaml.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 quantedge && useradd -u 10001 -g 10001 -M quantedge
+RUN python -m pip uninstall -y setuptools wheel pip \
+    && python -c 'import importlib.util as u; assert all(u.find_spec(n) is None for n in ("pip","setuptools","wheel"))'
+WORKDIR /app
+COPY quantedge /app/quantedge
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 10001:10001
+ENTRYPOINT ["python","-m","quantedge.research_service"]
+CMD ["--root","/state","--policy","/policy.json"]

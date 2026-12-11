@@ -10,6 +10,7 @@ import sys
 from .signed_budget import Budget,Policy,current,timestamp
 from .signed_pipeline import _run,STAGES
 from .research_queue import Queue
+from .worker_heartbeat import periodic
 from .experiment_registry import canonical,digest
 from .portfolio_journal import PortfolioJournal
 from .portfolio import PortfolioPolicy
@@ -42,7 +43,8 @@ def child():
     if not hex_value(jid,64) or not hex_value(token,64) or digest(req["envelope"]["grant"])!=jid:
         raise ValueError("invalid worker claim")
     queue.start_worker(jid,token)
-    _run(queue.budget,req["envelope"],queue.root/("job-"+jid),reserved_id=jid,guard=queue.guard(jid,token))
+    with periodic(queue,jid,token):
+        _run(queue.budget,req["envelope"],queue.root/("job-"+jid),reserved_id=jid,guard=queue.guard(jid,token))
 
 def verify(output,budget,job):
     signed=read_json(output/"signed-reconciliation.json")

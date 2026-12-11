@@ -4,13 +4,13 @@ from datetime import timedelta
 import json
 import os
 import resource
-import signal
 import subprocess
 import sys
 from .signed_budget import Budget,Policy,current,timestamp
 from .signed_pipeline import _run,STAGES
 from .research_queue import Queue
 from .worker_heartbeat import periodic
+from .worker_watchdog import communicate
 from .experiment_registry import canonical,digest
 from .portfolio_journal import PortfolioJournal
 from .portfolio import PortfolioPolicy
@@ -88,11 +88,7 @@ def work_once(queue):
         if remaining<=1:raise TimeoutError("lease too short")
         # No inherited provider credentials or arbitrary environment.
         with launch(cmd,queue.root) as p:
-            try:p.communicate(request,timeout=min(90,remaining-1))
-            except subprocess.TimeoutExpired:
-                try:os.killpg(p.pid,signal.SIGKILL)
-                except ProcessLookupError:pass
-                p.communicate();raise TimeoutError("worker timeout") from None
+            communicate(p,request,queue,job,min(90,remaining-1))
             if p.returncode:raise RuntimeError("worker failed")
         evidence=verify(output,queue.budget,job);status="COMPLETE"
     except Exception as exc:

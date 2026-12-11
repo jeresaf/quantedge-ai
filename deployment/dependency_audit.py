@@ -41,6 +41,8 @@ def assess(report,expected):
     for result in report["Results"]:
         for pkg in result.get("Packages") or []:
             name=pkg.get("Name","")
+            if "/" not in name:
+                name=name.lower().replace("_","-")
             version=pkg.get("Version","")
             observed.setdefault(name,set()).add(version)
         for v in result.get("Vulnerabilities") or []:

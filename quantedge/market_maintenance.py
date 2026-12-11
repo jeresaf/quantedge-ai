@@ -8,7 +8,7 @@ from pathlib import Path
 import signal
 from threading import Event
 from .admission import protect_dates
-from .bulk_data import collect
+from .bulk_data import _collect_owned
 from .market_data import ASSETS, INTERVALS, ArchiveSpec
 from .supervisor_lock import ownership
 from .maintenance_history import History, require_space, DEFAULT_FREE_BYTES
@@ -27,7 +27,7 @@ def bounds(symbol, interval, floor, today, lookback, lag):
     return start,end
 
 def run(symbol, interval, floor, root, *, lookback=7, lag=2,
-        cycles=1, poll_seconds=3600, stop=None, collector=collect,
+        cycles=1, poll_seconds=3600, stop=None, collector=_collect_owned,
         minimum_free_bytes=DEFAULT_FREE_BYTES,
         today=lambda:datetime.now(timezone.utc).date()):
     if type(cycles) is not int or not 1 <= cycles <= 168:
@@ -47,6 +47,7 @@ def run(symbol, interval, floor, root, *, lookback=7, lag=2,
     counts = Counter()
     last = None
     complete = True
+    cycles_completed = 0
     with ownership(root):
         history = History(root)
         history.recover()
@@ -68,6 +69,7 @@ def run(symbol, interval, floor, root, *, lookback=7, lag=2,
             finally:
                 history.finish(cid,outcome,cycle_counts)
             counts.update(cycle_counts)
+            cycles_completed += 1
             # Stop on any incomplete range, including rate limiting or custody
             # failure. A later operator invocation may recover missing pins.
             if not last["complete"]:
@@ -76,7 +78,9 @@ def run(symbol, interval, floor, root, *, lookback=7, lag=2,
             if i+1 < cycles and stop.wait(poll_seconds):
                 break
     return {"classification":"STRUCTURAL_ARCHIVE_MAINTENANCE_ONLY",
-            "complete":complete,"cycles_requested":cycles,"counts":dict(counts),
+            "complete":complete and cycles_completed == cycles,
+            "cycles_requested":cycles,"cycles_completed":cycles_completed,
+            "stopped":stop.is_set(),"counts":dict(counts),
             "last_cycle":last,"production_admission":False,"promotion":"BLOCKED",
             "real_orders":0}
 

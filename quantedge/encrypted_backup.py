@@ -138,13 +138,24 @@ def restore(source,destination,*,identity,expected_sha256,policy=None):
         raise ValueError("unsafe encrypted package")
     if identity.is_symlink() or not identity.is_file() or identity.stat().st_mode & 0o077:
         raise ValueError("private age identity must be a restricted regular file")
+    with identity.open("rb") as f:
+        key_data=f.read(4097)
+    if len(key_data)>4096:
+        raise ValueError("oversized age identity")
+    lines=[line.strip() for line in key_data.decode("ascii").splitlines()
+           if line.strip() and not line.lstrip().startswith("#")]
+    if len(lines)!=1 or not re.fullmatch(r"AGE-SECRET-KEY-1[023456789ACDEFGHJKLMNPQRSTUVWXYZ]{58}",lines[0]):
+        raise ValueError("native age X25519 identity required")
     dest=_destination(source,destination)
     with TemporaryDirectory(dir=dest.parent,prefix=".decrypt-") as tmp:
         tmp=Path(tmp)
+        key=tmp/"identity.txt"
+        key.write_bytes(key_data)
+        key.chmod(0o600)
         package=tmp/"snapshot.tar"
         root=tmp/"snapshot"
         root.mkdir(mode=0o700)
-        subprocess.run([_age(),"-d","-i",str(identity.resolve()),"-o",str(package),str(source.resolve())],
+        subprocess.run([_age(),"-d","-i",str(key),"-o",str(package),str(source.resolve())],
                        check=True,timeout=180,stdin=subprocess.DEVNULL,capture_output=True)
         body=_unpack(package,root,expected_sha256)
         if body["classification"]==ARCHIVE:

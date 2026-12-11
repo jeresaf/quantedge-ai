@@ -1,9 +1,9 @@
 name: Acquisition and custody dependency audit
 on:
   push:
-    paths: ['deployment/dependency_audit.py', 'deployment/build_custody_tools.sh', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
+    paths: ['deployment/dependency_audit.py', 'deployment/build_custody_tools.sh', 'deployment/custody_fixture.py', 'tests/test_encrypted_backup.py', 'tests/test_custody_fixture.py', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
   pull_request:
-    paths: ['deployment/dependency_audit.py', 'deployment/build_custody_tools.sh', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
+    paths: ['deployment/dependency_audit.py', 'deployment/build_custody_tools.sh', 'deployment/custody_fixture.py', 'tests/test_encrypted_backup.py', 'tests/test_custody_fixture.py', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
 permissions:
   contents: read
 jobs:

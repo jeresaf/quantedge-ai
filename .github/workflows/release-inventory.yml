@@ -23,6 +23,7 @@ jobs:
           docker run --rm --network none --entrypoint python "$image" -c 'import importlib.metadata as m,json; print(json.dumps(sorted(({"name":d.metadata["Name"],"version":d.version} for d in m.distributions()),key=lambda d:d["name"].lower())))' > "$RUNNER_TEMP/python-packages.json"
           python3 deployment/release_inventory.py --commit "$(git rev-parse HEAD)" --base "$base" --image "$image" --os-packages "$RUNNER_TEMP/os-packages.tsv" --python-packages "$RUNNER_TEMP/python-packages.json" --output "$RUNNER_TEMP/runtime-evidence"
           cp "$RUNNER_TEMP/os-packages.tsv" "$RUNNER_TEMP/python-packages.json" "$RUNNER_TEMP/runtime-evidence/"
+          docker run --rm --network none --entrypoint dpkg-query "$image" -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n' | awk -F '\t' '$5=="installed"{OFS="\t";print $1,$2,$3,$4}' > "$RUNNER_TEMP/runtime-evidence/source-packages.tsv"
           docker run --rm --network none --entrypoint python "$image" --version > "$RUNNER_TEMP/runtime-evidence/python-version.txt"
           docker run --rm --network none --entrypoint openssl "$image" version > "$RUNNER_TEMP/runtime-evidence/openssl-version.txt"
       - name: Scan exact built runtime with verified scanner
@@ -44,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/runtime-evidence"
-          sha256sum build-evidence.json runtime.spdx.json os-packages.tsv python-packages.json python-version.txt openssl-version.txt vulnerabilities.json scanner-version.txt security-decision.json vulnerability-triage.json > SHA256SUMS
+          sha256sum build-evidence.json runtime.spdx.json os-packages.tsv python-packages.json python-version.txt openssl-version.txt vulnerabilities.json scanner-version.txt security-decision.json vulnerability-triage.json source-packages.tsv > SHA256SUMS
           sha256sum --check SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -77,3 +78,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh attestation verify evidence/SHA256SUMS --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-inventory.yml"
+
+  debian-review:
+    needs: inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: runtime-supply-chain-inventory
+          path: evidence
+      - name: Cross-check exact scanner records against Debian tracker
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd evidence && sha256sum --check SHA256SUMS)
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 --max-filesize 134217728 https://security-tracker.debian.org/tracker/data/json -o "$RUNNER_TEMP/debian-tracker.json"
+          python3 deployment/debian_review.py evidence "$RUNNER_TEMP/debian-tracker.json"
+          mkdir "$RUNNER_TEMP/debian-review"
+          cp evidence/debian-review.json "$RUNNER_TEMP/debian-review/"
+          cp evidence/source-packages.tsv "$RUNNER_TEMP/debian-review/"
+          cp evidence/vulnerability-triage.json "$RUNNER_TEMP/debian-review/"
+          (cd "$RUNNER_TEMP/debian-review" && sha256sum ./*.json ./*.tsv > SHA256SUMS && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: debian-security-crosscheck
+          path: ${{ runner.temp }}/debian-review/
+          if-no-files-found: error
+          retention-days: 30

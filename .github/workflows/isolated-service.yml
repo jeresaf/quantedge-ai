@@ -1,0 +1,36 @@
+name: Isolated synthetic service qualification
+on:
+  push:
+    paths: ['deployment/**', 'quantedge/**', 'tests/test_research_service.py', '.github/workflows/isolated-service.yml']
+  pull_request:
+    paths: ['deployment/**', 'quantedge/**', 'tests/test_research_service.py', '.github/workflows/isolated-service.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and exercise restricted service
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QUANTEDGE_STATE_DIR="$RUNNER_TEMP/quantedge-state"
+          export QUANTEDGE_POLICY_FILE="$RUNNER_TEMP/quantedge-policy.json"
+          mkdir -p "$QUANTEDGE_STATE_DIR"
+          sudo chown 10001:10001 "$QUANTEDGE_STATE_DIR"
+          sudo chmod 700 "$QUANTEDGE_STATE_DIR"
+          python -c 'import json; print(json.dumps(dict(owner_key="a"*64,reviewer_key="b"*64,evidence_sha256="c"*64,ceiling=7)))' > "$QUANTEDGE_POLICY_FILE"
+          chmod 444 "$QUANTEDGE_POLICY_FILE"
+          docker compose -f deployment/compose.yaml config
+          docker compose -f deployment/compose.yaml build
+          docker compose -f deployment/compose.yaml run --rm research --root /state --policy /policy.json --cycles 1 | tee "$RUNNER_TEMP/service.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["outcomes"]=={"IDLE":1} and r["real_orders"]==0 and r["production_admission"] is False' "$RUNNER_TEMP/service.json"
+          docker compose -f deployment/compose.yaml run --rm --entrypoint python research -c 'import os,socket; assert os.getuid()==10001; assert not os.access("/app",os.W_OK); assert not os.access("/policy.json",os.W_OK); assert set(os.listdir("/sys/class/net"))=={"lo"}; s=open("/proc/self/status").read(); assert "NoNewPrivs:\t1" in s; assert "CapEff:\t0000000000000000" in s'
+      - name: Cleanup
+        if: always()
+        run: docker compose -f deployment/compose.yaml down
+        env:
+          QUANTEDGE_STATE_DIR: ${{ runner.temp }}/quantedge-state
+          QUANTEDGE_POLICY_FILE: ${{ runner.temp }}/quantedge-policy.json

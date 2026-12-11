@@ -184,6 +184,9 @@ def retain(spec, payload, checksum, root):
                 'qualification': 'STRUCTURAL_ONLY'}
     identity = sha256(json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     root = Path(root)
+    marker = root / 'backup-manifest.json'
+    if marker.exists() or marker.is_symlink():
+        raise PermissionError('offline archive snapshot cannot publish data')
     root.mkdir(parents=True, exist_ok=True)
     target = root / identity
     with tempfile.TemporaryDirectory(dir=root, prefix='.staging-') as stage:

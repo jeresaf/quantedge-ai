@@ -92,6 +92,9 @@ def collect(symbol, interval, start, end, root, *, attempts=3, fetch=download, s
     from .admission import protect_dates
     protect_dates(start,end)
     root = Path(root)
+    marker = root / 'backup-manifest.json'
+    if marker.exists() or marker.is_symlink():
+        raise PermissionError('offline archive snapshot cannot acquire data')
     root.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(root / 'catalog.sqlite3', timeout=30)
     records = []

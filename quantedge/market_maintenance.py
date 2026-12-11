@@ -37,6 +37,9 @@ def run(symbol, interval, floor, root, *, lookback=7, lag=2,
     bounds(symbol,interval,floor,today(),lookback,lag)
     stop = Event() if stop is None else stop
     root = Path(root)
+    marker = root / 'backup-manifest.json'
+    if marker.exists() or marker.is_symlink():
+        raise PermissionError('offline archive snapshot cannot run maintenance')
     if root.is_symlink():
         raise ValueError("unsafe archive root")
     root.mkdir(parents=True,exist_ok=True)

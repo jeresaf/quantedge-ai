@@ -52,3 +52,13 @@ class DependencyAuditTests(unittest.TestCase):
         report={"SchemaVersion":2,"Results":[]}
         self.assertEqual(audit.assess(report,expected)["missing_coverage"],expected)
         self.assertEqual(audit.assess(report,expected)["security_gate"],"BLOCKED")
+
+    def test_module_query_does_not_waive_missing_stdlib(self):
+        result=audit.assess({"SchemaVersion":2,"Results":[]},{"stdlib":"v1.27.5"})
+        self.assertEqual(audit.apply_age_module(result,b"{}")["security_gate"],"BLOCKED")
+        clean=audit.assess({"SchemaVersion":2,"Results":[{"Packages":[{"Name":"stdlib","Version":"v1.27.5"}]}]},{"stdlib":"v1.27.5"})
+        self.assertEqual(audit.apply_age_module(clean,b"{}")["security_gate"],"NO_BLOCKING_FINDINGS_REPORTED")
+        self.assertEqual(audit.apply_age_module(clean,b'{"vulns":[{"id":"fixture"}]}')["security_gate"],"BLOCKED")
+        for raw in (b'[]',b'{"error":"unavailable"}',b'{"vulns":[{}]}',b'{"vulns":null}'):
+            with self.assertRaises(ValueError):
+                audit.apply_age_module(clean,raw)

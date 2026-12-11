@@ -14,6 +14,7 @@ def run(queue, *, cycles=1, interval=5, stop=None):
         raise ValueError("invalid cycle count")
     if type(interval) is not int or not 1 <= interval <= 300:
         raise ValueError("invalid polling interval")
+    queue.require_operational()
     with ownership(queue.root):
         return _run_owned(queue, cycles, interval, stop)
 

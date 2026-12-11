@@ -163,13 +163,15 @@ class Budget:
     def begin(self,identity,label,input_sha256,*,at=None):
         return self._begin(identity,label,input_sha256,at=at)
     def _begin(self,identity,label,input_sha256,*,at=None,guard=None):
-        at=current() if at is None else clock(at)
+        supplied=at
         if not isinstance(label,str) or not re.fullmatch("[A-Za-z0-9_-]{1,80}",label) or not hex_value(input_sha256,64):
             raise ValueError("invalid trial identity")
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE");self._check(db)
-            if guard is not None:guard(db,at)
+            at=current() if supplied is None else clock(supplied)
             g,admitted=self._grant(db,identity,at)
+            if supplied is None:at=current()
+            if guard is not None:guard(db,at)
             if not admitted<=at<timestamp(g["expires"]): raise PermissionError("grant inactive or expired")
             if db.execute("SELECT 1 FROM closed WHERE grant_id=?",(identity,)).fetchone(): raise PermissionError("grant closed")
             count=db.execute("SELECT count(*) FROM trial WHERE grant_id=?",(identity,)).fetchone()[0]

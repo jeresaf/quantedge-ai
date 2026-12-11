@@ -9,7 +9,6 @@ def inspect(queue, *, at=None, stale_seconds=30):
         raise ValueError("synthetic queue required")
     if type(stale_seconds) is not int or not 1 <= stale_seconds <= 120:
         raise ValueError("invalid stale threshold")
-    at = current() if at is None else clock(at)
     with closing(queue.connect()) as db, db:
         db.execute("BEGIN")
         queue._check(db)
@@ -17,6 +16,7 @@ def inspect(queue, *, at=None, stale_seconds=30):
             FROM claim c LEFT JOIN worker_start w ON w.job_id=c.job_id
             LEFT JOIN worker_activity a ON a.job_id=c.job_id
             LEFT JOIN terminal t ON t.job_id=c.job_id ORDER BY c.job_id""").fetchall()
+    at = current() if at is None else clock(at)
     jobs = []
     for jid, claimed, deadline, started, seen, terminal in rows:
         if terminal:

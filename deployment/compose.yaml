@@ -1,0 +1,31 @@
+services:
+  research:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    pids_limit: 64
+    mem_limit: 1024m
+    cpus: 1.0
+    stop_grace_period: 125s
+    restart: "no"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+    volumes:
+      - type: bind
+        source: ${QUANTEDGE_STATE_DIR:?set dedicated state directory}
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${QUANTEDGE_POLICY_FILE:?set public policy file}
+        target: /policy.json
+        read_only: true
+        bind:
+          create_host_path: false

@@ -28,6 +28,23 @@ jobs:
           docker compose -f deployment/compose.yaml run --rm research --root /state --policy /policy.json --cycles 1 | tee "$RUNNER_TEMP/service.json"
           python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["outcomes"]=={"IDLE":1} and r["real_orders"]==0 and r["production_admission"] is False' "$RUNNER_TEMP/service.json"
           docker compose -f deployment/compose.yaml run --rm --entrypoint python research -c 'import os,socket; assert os.getuid()==10001; assert not os.access("/app",os.W_OK); assert not os.access("/policy.json",os.W_OK); assert set(os.listdir("/sys/class/net"))=={"lo"}; s=open("/proc/self/status").read(); assert "NoNewPrivs:\t1" in s; assert "CapEff:\t0000000000000000" in s'
+      - name: Execute signed synthetic job and verify restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QUANTEDGE_STATE_DIR="$RUNNER_TEMP/quantedge-signed-state"
+          export QUANTEDGE_POLICY_FILE="$RUNNER_TEMP/quantedge-signed-policy.json"
+          mkdir -m 700 "$QUANTEDGE_STATE_DIR"
+          PYTHONPATH=. python deployment/signed_smoke.py prepare "$QUANTEDGE_STATE_DIR" "$QUANTEDGE_POLICY_FILE"
+          chmod 444 "$QUANTEDGE_POLICY_FILE"
+          sudo chown -R 10001:10001 "$QUANTEDGE_STATE_DIR"
+          docker compose -f deployment/compose.yaml run --rm research --root /state --policy /policy.json --cycles 1 | tee "$RUNNER_TEMP/signed-first.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["outcomes"]=={"COMPLETE":1} and r["real_orders"]==0' "$RUNNER_TEMP/signed-first.json"
+          sudo env PYTHONPATH="$PWD" python3 deployment/signed_smoke.py verify "$QUANTEDGE_STATE_DIR" "$QUANTEDGE_POLICY_FILE" > "$RUNNER_TEMP/signed-before.json"
+          docker compose -f deployment/compose.yaml run --rm research --root /state --policy /policy.json --cycles 1 | tee "$RUNNER_TEMP/signed-restart.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["outcomes"]=={"IDLE":1} and r["real_orders"]==0' "$RUNNER_TEMP/signed-restart.json"
+          sudo env PYTHONPATH="$PWD" python3 deployment/signed_smoke.py verify "$QUANTEDGE_STATE_DIR" "$QUANTEDGE_POLICY_FILE" > "$RUNNER_TEMP/signed-after.json"
+          cmp "$RUNNER_TEMP/signed-before.json" "$RUNNER_TEMP/signed-after.json"
       - name: Cleanup
         if: always()
         run: docker compose -f deployment/compose.yaml down

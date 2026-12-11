@@ -38,6 +38,8 @@ class Queue:
             CREATE TABLE IF NOT EXISTS claim(job_id TEXT PRIMARY KEY REFERENCES job(id), token TEXT UNIQUE NOT NULL,
               started TEXT NOT NULL, deadline TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS worker_start(job_id TEXT PRIMARY KEY REFERENCES claim(job_id), started TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS worker_activity(job_id TEXT PRIMARY KEY REFERENCES worker_start(job_id),
+              last_seen TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS terminal(job_id TEXT PRIMARY KEY REFERENCES job(id),
               status TEXT NOT NULL CHECK(status IN ('COMPLETE','FAILED','INTERRUPTED','EXPIRED')),
               ended TEXT NOT NULL, evidence TEXT NOT NULL);
@@ -101,11 +103,21 @@ class Queue:
             if db.execute("SELECT 1 FROM worker_start WHERE job_id=?",(jid,)).fetchone():
                 raise PermissionError("worker already started")
             db.execute("INSERT INTO worker_start VALUES (?,?)",(jid,at.isoformat()))
+            db.execute("INSERT INTO worker_activity VALUES (?,?)",(jid,at.isoformat()))
+    def _activity(self,db,jid,token,at):
+        self._active(db,jid,token,at)
+        row=db.execute("SELECT started FROM worker_start WHERE job_id=?",(jid,)).fetchone()
+        if not row or timestamp(row[0])>at:raise PermissionError("worker start missing")
+        seen=db.execute("SELECT last_seen FROM worker_activity WHERE job_id=?",(jid,)).fetchone()
+        if seen and timestamp(seen[0])>at:raise PermissionError("worker activity clock regression")
+        db.execute("INSERT INTO worker_activity VALUES (?,?) ON CONFLICT(job_id) DO UPDATE SET last_seen=excluded.last_seen",(jid,at.isoformat()))
+    def heartbeat(self,jid,token,*,at=None):
+        at=current() if at is None else clock(at)
+        with closing(self.connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE");self._activity(db,jid,token,at)
     def guard(self,jid,token):
         def check(db,at):
-            self._active(db,jid,token,at)
-            row=db.execute("SELECT started FROM worker_start WHERE job_id=?",(jid,)).fetchone()
-            if not row or timestamp(row[0])>at:raise PermissionError("worker start missing")
+            self._activity(db,jid,token,at)
         return check
     def finish(self,jid,token,status,evidence,*,at=None):
         at=current() if at is None else clock(at)

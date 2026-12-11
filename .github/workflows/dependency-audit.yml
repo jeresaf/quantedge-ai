@@ -1,9 +1,9 @@
 name: Acquisition and custody dependency audit
 on:
   push:
-    paths: ['deployment/dependency_audit.py', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
+    paths: ['deployment/dependency_audit.py', 'deployment/build_custody_tools.sh', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
   pull_request:
-    paths: ['deployment/dependency_audit.py', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
+    paths: ['deployment/dependency_audit.py', 'deployment/build_custody_tools.sh', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
 permissions:
   contents: read
 jobs:
@@ -77,6 +77,7 @@ jobs:
           done
           cd "$out"
           sha256sum ./*.json ./*.txt ./*.sha256 > SHA256SUMS
+          sha256sum --check SHA256SUMS
           test "$failure" = 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

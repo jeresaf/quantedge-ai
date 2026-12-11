@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import shutil
 import subprocess
 import unittest
+from deployment.custody_fixture import classic_key
 from quantedge.archive_backup import backup
 from quantedge.bulk_data import collect
 from quantedge.encrypted_backup import encrypt,restore
@@ -14,9 +15,7 @@ from test_market_data import fixture
 class EncryptedBackupTests(unittest.TestCase):
     def key(self,root,name):
         path=root/name
-        subprocess.run(["age-keygen","-o",str(path)],check=True,capture_output=True)
-        path.chmod(0o600)
-        recipient=subprocess.check_output(["age-keygen","-y",str(path)],text=True).strip()
+        recipient=classic_key(path)
         return path,recipient
 
     def test_archive_roundtrip_and_rejections(self):

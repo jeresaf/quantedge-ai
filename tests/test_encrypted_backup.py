@@ -28,6 +28,9 @@ class EncryptedBackupTests(unittest.TestCase):
             expected=backup(root/"data",root/"snapshot")
             key,recipient=self.key(root,"identity.txt")
             wrong,_=self.key(root,"wrong.txt")
+            with self.assertRaises(ValueError):
+                encrypt(root/"snapshot",root/"unsupported.age",recipient="age1pq1"+"q"*1900,expected_sha256=expected)
+            self.assertFalse((root/"unsupported.age").exists())
             encrypted=root/"snapshot.age"
             encrypt(root/"snapshot",encrypted,recipient=recipient,expected_sha256=expected)
             self.assertEqual(encrypted.stat().st_mode & 0o777,0o600)

@@ -54,3 +54,35 @@ class EncryptedBackupTests(unittest.TestCase):
             key.chmod(0o644)
             with self.assertRaises(ValueError):
                 restore(encrypted,root/"unsafe",identity=key,expected_sha256=expected)
+
+    def test_research_roundtrip_preserves_budget(self):
+        from datetime import timedelta
+        import test_research_worker as worker
+        from quantedge.research_queue import Queue,LEASE_SECONDS
+        from quantedge.research_backup import backup as research_snapshot
+        from quantedge.scheduler_evidence import reconcile
+        from quantedge.signed_budget import current
+        class Signer(unittest.TestCase):
+            grant=worker.WorkerTests.grant
+            envelope=worker.WorkerTests.envelope
+        worker.WorkerTests.setUpClass.__func__(Signer)
+        try:
+            with TemporaryDirectory() as tmp:
+                root=Path(tmp)
+                signer=Signer()
+                q=Queue(root/"source",signer.policy)
+                at=current()
+                q.submit(signer.envelope(at),at=at)
+                q.claim(at=at)
+                q.recover(at=at+timedelta(seconds=LEASE_SECONDS))
+                expected=research_snapshot(q,root/"snapshot")
+                key,recipient=self.key(root,"identity.txt")
+                encrypted=root/"research.age"
+                encrypt(root/"snapshot",encrypted,recipient=recipient,expected_sha256=expected)
+                restore(encrypted,root/"restored",identity=key,expected_sha256=expected,policy=signer.policy)
+                restored=Queue(root/"restored",signer.policy)
+                self.assertEqual(reconcile(restored)["reserved"],7)
+                with self.assertRaises(PermissionError):
+                    restored.claim()
+        finally:
+            Signer.doClassCleanups()

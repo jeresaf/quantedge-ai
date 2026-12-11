@@ -72,7 +72,8 @@ def main():
     audit.add_argument("report",type=Path)
     audit.add_argument("output",type=Path)
     audit.add_argument("--scope",choices=("python","age"),required=True)
-    audit.add_argument("--age-version")
+    audit.add_argument("--go-version")
+    audit.add_argument("--age-module-report",type=Path)
     a=p.parse_args()
     if a.action=="lock":
         records=wheel_lock(a.wheels)
@@ -81,12 +82,24 @@ def main():
         (a.output/"observed-requirements.txt").write_text("".join(
             f"{n}=={r['version']} --hash=sha256:{r['sha256']}\n" for n,r in sorted(records.items())))
     else:
-        expected=EXPECTED if a.scope=="python" else {"filippo.io/age":a.age_version}
-        if a.scope=="age" and not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+",a.age_version or ""):
-            raise ValueError("observed native age version required")
+        expected=EXPECTED if a.scope=="python" else {"stdlib":a.go_version}
+        if a.scope=="age" and (a.go_version!="v1.27.5" or a.age_module_report is None):
+            raise ValueError("pinned Go version and independent age module scan required")
         raw=a.report.read_bytes()
         result=assess(json.loads(raw),expected)
         result["report_sha256"]=sha256(raw).hexdigest()
+        if a.scope=="age":
+            module_raw=a.age_module_report.read_bytes()
+            module=json.loads(module_raw)
+            if not isinstance(module,dict) or set(module)-{"vulns"} or not isinstance(module.get("vulns",[]),list):
+                raise ValueError("invalid OSV module query response")
+            if any(not isinstance(v,dict) or not v.get("id") for v in module.get("vulns",[])):
+                raise ValueError("invalid module vulnerability identity")
+            result["age_module"]={"name":"filippo.io/age","version":"v1.4.0",
+                                  "source":"OSV exact-version query","report_sha256":sha256(module_raw).hexdigest(),
+                                  "findings":[v["id"] for v in module.get("vulns",[])]}
+            if result["age_module"]["findings"]:
+                result["security_gate"]="BLOCKED"
         a.output.write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
         print(json.dumps(result,sort_keys=True))
         if result["missing_coverage"]:

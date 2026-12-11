@@ -1,0 +1,82 @@
+name: Acquisition and custody dependency audit
+on:
+  push:
+    paths: ['deployment/dependency_audit.py', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
+  pull_request:
+    paths: ['deployment/dependency_audit.py', 'requirements-*.txt', 'tests/test_dependency_audit.py', '.github/workflows/dependency-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Resolve and record exact wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/audit-evidence" "$RUNNER_TEMP/wheels"
+          python -m pip download --only-binary=:all: --no-deps -r requirements-stream.txt -r requirements-analytics.txt -d "$RUNNER_TEMP/wheels"
+          python deployment/dependency_audit.py lock "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/audit-evidence"
+          site="$RUNNER_TEMP/python-root/usr/local/lib/python${{ matrix.python }}/site-packages"
+          python -m pip install --no-index --find-links "$RUNNER_TEMP/wheels" --require-hashes --no-deps --target "$site" -r "$RUNNER_TEMP/audit-evidence/observed-requirements.txt"
+          PYTHONPATH="$site:tests" python -m unittest discover -s tests_optional -v
+      - name: Install and record actual custody tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          dpkg-query -W age > "$RUNNER_TEMP/audit-evidence/age-package.txt"
+          age --version > "$RUNNER_TEMP/audit-evidence/age-version.txt"
+          sha256sum "$(command -v age)" "$(command -v age-keygen)" > "$RUNNER_TEMP/audit-evidence/age-binaries.sha256"
+          for binary in age age-keygen; do
+            mkdir -p "$RUNNER_TEMP/$binary-root/usr/bin"
+            cp "$(command -v "$binary")" "$RUNNER_TEMP/$binary-root/usr/bin/$binary"
+          done
+          python -m unittest discover -s tests -p 'test_encrypted_backup.py' -v
+      - name: Acquire verified scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o "$RUNNER_TEMP/trivy.tar.gz"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
+          "$RUNNER_TEMP/trivy-bin/trivy" image --download-db-only
+      - name: Audit installed wheel metadata and encryption binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          scanner="$RUNNER_TEMP/trivy-bin/trivy"
+          out="$RUNNER_TEMP/audit-evidence"
+          "$scanner" version > "$out/scanner-version.txt"
+          version="$(cat "$out/age-version.txt")"
+          version="v${version#v}"
+          failure=0
+          for scope in python age age-keygen; do
+            "$scanner" rootfs --skip-db-update --scanners vuln --list-all-pkgs --format json --output "$out/$scope-scan.json" "$RUNNER_TEMP/$scope-root"
+            if [[ "$scope" == python ]]; then
+              python deployment/dependency_audit.py assess "$out/$scope-scan.json" "$out/$scope-decision.json" --scope python || failure=1
+            else
+              python deployment/dependency_audit.py assess "$out/$scope-scan.json" "$out/$scope-decision.json" --scope age --age-version "$version" || failure=1
+            fi
+          done
+          cd "$out"
+          sha256sum ./*.json ./*.txt ./*.sha256 > SHA256SUMS
+          test "$failure" = 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: dependency-audit-python-${{ matrix.python }}
+          path: ${{ runner.temp }}/audit-evidence/
+          if-no-files-found: error
+          retention-days: 30

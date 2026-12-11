@@ -106,7 +106,19 @@ def collect(symbol, interval, start, end, root, *, attempts=3, fetch=download, s
 
 def _collect_owned(symbol, interval, start, end, root, *, attempts=3, fetch=download, sleep=time.sleep):
     # Internal entry point: caller holds archive ownership for the entire cycle.
+    if type(start) is not date or type(end) is not date or not 0 <= (end-start).days < MAX_DAYS:
+        raise ValueError('Invalid or oversized date range')
+    if end >= datetime.now(timezone.utc).date():
+        raise ValueError('Only completed UTC days may be collected')
+    if type(attempts) is not int or not 1 <= attempts <= 5:
+        raise ValueError('Attempts must be between 1 and 5')
+    ArchiveSpec(symbol, interval, start)
+    from .admission import protect_dates
+    protect_dates(start,end)
     root = Path(root)
+    marker = root / 'backup-manifest.json'
+    if marker.exists() or marker.is_symlink():
+        raise PermissionError('offline archive snapshot cannot acquire data')
     catalog = root / 'catalog.sqlite3'
     if catalog.is_symlink() or (catalog.exists() and not catalog.is_file()):
         raise ValueError('unsafe archive catalog')

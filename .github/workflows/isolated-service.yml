@@ -45,6 +45,20 @@ jobs:
           python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["outcomes"]=={"IDLE":1} and r["real_orders"]==0' "$RUNNER_TEMP/signed-restart.json"
           sudo env PYTHONPATH="$PWD" python3 deployment/signed_smoke.py verify "$QUANTEDGE_STATE_DIR" "$QUANTEDGE_POLICY_FILE" > "$RUNNER_TEMP/signed-after.json"
           cmp "$RUNNER_TEMP/signed-before.json" "$RUNNER_TEMP/signed-after.json"
+      - name: Encrypted recovery of completed container job
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          state="$RUNNER_TEMP/quantedge-signed-state"
+          sudo chown -R "$(id -u):$(id -g)" "$state"
+          PYTHONPATH=. python3 deployment/recovery_rehearsal.py "$state" "$RUNNER_TEMP/quantedge-signed-policy.json" | tee "$RUNNER_TEMP/recovery-result.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: integrated-recovery-evidence
+          path: ${{ runner.temp }}/recovery-result.json
+          if-no-files-found: error
       - name: Cleanup
         if: always()
         run: docker compose -f deployment/compose.yaml down

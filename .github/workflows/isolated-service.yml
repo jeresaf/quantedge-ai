@@ -56,12 +56,17 @@ jobs:
           python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["outcomes"]=={"IDLE":1} and r["real_orders"]==0' "$RUNNER_TEMP/signed-restart.json"
           sudo env PYTHONPATH="$PWD" python3 deployment/signed_smoke.py verify "$QUANTEDGE_STATE_DIR" "$QUANTEDGE_POLICY_FILE" > "$RUNNER_TEMP/signed-after.json"
           cmp "$RUNNER_TEMP/signed-before.json" "$RUNNER_TEMP/signed-after.json"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache: false
       - name: Encrypted recovery of completed container job
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends age
+          bash deployment/build_custody_tools.sh "$RUNNER_TEMP/custody-tools"
+          export PATH="$RUNNER_TEMP/custody-tools:$PATH"
+          echo "$RUNNER_TEMP/custody-tools" >> "$GITHUB_PATH"
           state="$RUNNER_TEMP/quantedge-signed-state"
           sudo chown -R "$(id -u):$(id -g)" "$state"
           PYTHONPATH=. python3 deployment/recovery_rehearsal.py "$state" "$RUNNER_TEMP/quantedge-signed-policy.json" | tee "$RUNNER_TEMP/recovery-result.json"

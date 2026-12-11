@@ -53,7 +53,12 @@ class Queue:
     def _check(self,db):
         if db.execute("SELECT payload FROM queue_policy WHERE id=1").fetchone()!=(canonical(self.policy.record()),):
             raise PermissionError("queue policy mismatch")
+    def require_operational(self):
+        marker=self.root/"backup-manifest.json"
+        if marker.exists() or marker.is_symlink():
+            raise PermissionError("offline snapshot cannot execute research")
     def submit(self,envelope,*,at=None):
+        self.require_operational()
         at=current() if at is None else clock(at)
         identity=validate(envelope,self.policy,at);g=envelope["grant"];m=mandate()
         if g["campaign_id"]!=digest(m) or g["fixture_sha256"]!=m["fixture_sha256"] or (g["start"],g["end"])!=(m["start"],m["end"]) or g["attempts"]!=len(STAGES):
@@ -74,10 +79,12 @@ class Queue:
             elif started is None and at>=timestamp(expires):
                 db.execute("INSERT INTO terminal VALUES (?,?,?,?)",(jid,"EXPIRED",at.isoformat(),canonical({"reason":"GRANT_EXPIRED_BEFORE_CLAIM"})))
     def recover(self,*,at=None):
+        self.require_operational()
         at=current() if at is None else clock(at)
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE");self._check(db);self._expire(db,at)
     def claim(self,*,at=None):
+        self.require_operational()
         at=current() if at is None else clock(at)
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE");self._check(db);self._expire(db,at)
@@ -92,11 +99,13 @@ class Queue:
             db.execute("INSERT INTO claim VALUES (?,?,?,?)",(jid,token,at.isoformat(),deadline.isoformat()))
         return {"job_id":jid,"token":token,"deadline":deadline.isoformat(),"envelope":env}
     def _active(self,db,jid,token,at):
+        self.require_operational()
         self._check(db)
         row=db.execute("SELECT token,started,deadline FROM claim WHERE job_id=?",(jid,)).fetchone()
         if not row or row[0]!=token or not timestamp(row[1])<=at<timestamp(row[2]) or db.execute("SELECT 1 FROM terminal WHERE job_id=?",(jid,)).fetchone():
             raise PermissionError("stale or invalid claim")
     def start_worker(self,jid,token,*,at=None):
+        self.require_operational()
         at=current() if at is None else clock(at)
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE");self._active(db,jid,token,at)
@@ -112,6 +121,7 @@ class Queue:
         if seen and timestamp(seen[0])>at:raise PermissionError("worker activity clock regression")
         db.execute("INSERT INTO worker_activity VALUES (?,?) ON CONFLICT(job_id) DO UPDATE SET last_seen=excluded.last_seen",(jid,at.isoformat()))
     def heartbeat(self,jid,token,*,at=None):
+        self.require_operational()
         at=current() if at is None else clock(at)
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE");self._activity(db,jid,token,at)
@@ -120,6 +130,7 @@ class Queue:
             self._activity(db,jid,token,at)
         return check
     def finish(self,jid,token,status,evidence,*,at=None):
+        self.require_operational()
         at=current() if at is None else clock(at)
         if status not in ("COMPLETE","FAILED") or type(evidence) is not dict or len(canonical(evidence))>4096:
             raise ValueError("invalid completion")

@@ -52,7 +52,8 @@ def _run(budget,envelope,directory,*,at=None,reserved_id=None,guard=None):
         if label==STAGES[0] and inputs["fixture_sha256"]!=m["fixture_sha256"]:
             raise ValueError("fabricated fixture commitment mismatch")
         h=digest({"campaign_id":g["campaign_id"],"label":label,"inputs":inputs})
-        seq=budget._begin(gid,label,h,at=now(),guard=guard)
+        # Live execution must let the budget sample time inside its write transaction.
+        seq=budget._begin(gid,label,h,at=at,guard=guard)
         try:
             result=operation()
             result_hash=digest(result)

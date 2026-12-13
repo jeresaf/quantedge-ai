@@ -1,0 +1,10 @@
+# Phase 11E — security reassessment and evidence binding
+
+PR #32 merged at 3e9d00aad70a7e6b8eb5ba34f1e80b46de2f65c4 after 17 reported pre-merge runs passed. Eleven reported main push runs passed. Exact latest inventory run 49120919833: image sha256:f527d78e2b1fc5da9d84be28a92afaa6aef873202c066a177fa2cc51d20cfc97, scan 39e16f83c0269b9971dd81eabefa4bc2155361702c13ef056fd096334f25f392, 192 occurrences (0 critical, 47 high, 59 medium, 70 low, 16 unknown), 63 blocking across 22 binary package groups and 24 distinct source advisories, no scanner-reported fixes. All 63 tracker assessments require review, zero waivers. Latest artifacts 16679460356 and 16678304682. Attestation job skipped in this run; earlier same-commit run 49120628928 attestation succeeded for a different image/scan. Do not transfer that attestation to the latest image. Both scans retain 63 blockers. A change in scanner counts is not proof of remediation.
+
+The offline security evidence reviewer recomputes scanner decision and blocking triage, binds exact commit/image/scan and both copies of source/triage bytes, reconciles every blocking occurrence against tracker crosscheck rows, and rejects mixed images, missing/extra occurrences or waivers. It does not recompute tracker assessments from raw tracker database, authenticate artifacts or establish exploitability. External attestation and independently reviewed tracker evidence remain necessary. No new severity suppression or approval path. Hosted fixture qualification pending.
+
+Example on verified downloaded artifact directories:
+    PYTHONPATH=. python deployment/security_evidence_review.py RUNTIME_DIR TRACKER_DIR --commit EXACT_TESTED_COMMIT
+
+Remaining gates: independent disposition of all high/unknown findings, actual separate host recovery with independent key custody, owner storage witness for original archives before 2027-01-01, historical completeness and independent admission. Existing disposable recovery rehearsals are not physical-host recovery. No security clearance, research release, live orders or production promotion.

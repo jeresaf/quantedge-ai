@@ -100,6 +100,8 @@ jobs:
           cp evidence/debian-review.json "$RUNNER_TEMP/debian-review/"
           cp evidence/source-packages.tsv "$RUNNER_TEMP/debian-review/"
           cp evidence/vulnerability-triage.json "$RUNNER_TEMP/debian-review/"
+          # Bind actual same-run scanner and tracker evidence into the blocked dossier.
+          PYTHONPATH=. python3 deployment/admission_dossier.py --evidence evidence --runtime evidence --tracker "$RUNNER_TEMP/debian-review" --security-commit "$(git rev-parse HEAD)" --output "$RUNNER_TEMP/debian-review/admission-dossier.json"
           (cd "$RUNNER_TEMP/debian-review" && sha256sum ./*.json ./*.tsv > SHA256SUMS && sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

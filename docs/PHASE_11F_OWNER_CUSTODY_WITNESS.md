@@ -1,0 +1,13 @@
+# Phase 11F — owner custody witness and safe repeated invocation
+
+Operator transcript supplied on 2026-12-13 reports successful offline verification on the ThinkPad at the original-custody destination, before and after pulling main 37f94454fb7d5a3c28cb2a35f025a9020ce15b7a. The operator also reports downloading the consolidated GitHub custody artifact. Observed reported output (repeated three times):
+
+    {"explicit_logged_evaluation_executions":706,"external_authenticity":"UNVERIFIED","index_sha256":"930043f512f0e7a764d3b8388d9a604ccf1f1e774e4b26a11f613c5bd8f994b5","promotion":"BLOCKED","status":"OFFLINE_CUSTODY_VERIFICATION_ONLY","verified_files":8,"verified_original_attempts":118}
+
+This index matches the previously inspected PR #29 owner rehearsal. Owner-held verified copy is reported present. Transcript is operator-supplied, not an independently collected disk image, evidence bundle or external custody attestation. Separate redundant storage, independently retained manifests and actual independent reviewer witness remain outstanding.
+
+Repeated export encountered TLS timeout and later a fresh-destination rejection. The previous shell AND-list did not exit on its first failed test under errexit; it could attempt network retrieval even when the destination already existed. New behavior: an existing directory is verified offline and the verifier's exit status returned. Existing invalid directories are not replaced; files and final-component symlinks are rejected. Fresh paths still require a clean checkout and use bounded download and exact archive verification. Trusted local filesystem boundary; no race-free guarantee against hostile concurrent filesystem mutations. Four shell regression tests exercise the branching using command stubs; real bundle verification remains covered by existing tests and prior hosted rehearsals. New CI pending.
+
+PR #36 merged at 37f94454fb7d5a3c28cb2a35f025a9020ce15b7a; all four reported main push runs passed. Runtime run 49128098865 inventory, Debian review and attestation succeeded; 63 blockers remain. Actual blocked dossier digest 6aeca39ee5e3ee358aadccc3f8ae01cd4a46afa5f73ebc2dbb0cb9f5f81fc075. No release authorization or holdout access.
+
+Next owner action: store bundle and independently retained trusted manifests separately from the checkout and verify the copies, then obtain independent custody witness. Reconcile original ledgers offline using deployment/original_ledger_review.py with a fresh output file. Do not overwrite the verified bundle. Local historical inventory, physical-host recovery, security disposition and independent admission remain open. No new economic evaluation.

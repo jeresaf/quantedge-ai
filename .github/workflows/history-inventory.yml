@@ -1,0 +1,29 @@
+name: Historical research metadata reconciliation
+on:
+  push:
+    paths: ['deployment/history_inventory.py', 'tests/test_history_inventory.py', '.github/workflows/history-inventory.yml']
+  pull_request:
+    paths: ['deployment/history_inventory.py', 'tests/test_history_inventory.py', '.github/workflows/history-inventory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - name: Reconcile existing metadata without experiments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=. python deployment/history_inventory.py "$RUNNER_TEMP/history-inventory.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: historical-metadata-reconciliation
+          path: ${{ runner.temp }}/history-inventory.json
+          if-no-files-found: error
+          retention-days: 30

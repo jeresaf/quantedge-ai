@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "classification": "UNAPPROVED_PROSPECTIVE_PROTOCOL_DRAFT",
+  "research_question": "Can a single fixed causal candidate demonstrate positive after-cost paired returns against both prespecified benchmarks on independently certified unseen observations?",
+  "assets": [
+    "BTCUSDT",
+    "ETHUSDT"
+  ],
+  "interval": "1h",
+  "candidate": {
+    "identity": null,
+    "spec_sha256": null,
+    "parameter_search_allowed": false
+  },
+  "benchmarks": [
+    "cash",
+    "buy_and_hold"
+  ],
+  "cost_scenarios": [
+    {
+      "name": "base",
+      "one_way_bps": 10
+    },
+    {
+      "name": "stress_1",
+      "one_way_bps": 20
+    },
+    {
+      "name": "stress_2",
+      "one_way_bps": 40
+    }
+  ],
+  "data": {
+    "development": null,
+    "evaluation": null,
+    "manifest_sha256": null,
+    "unseen_data_attestation_sha256": null
+  },
+  "implementation_commit": null,
+  "analysis_plan": {
+    "unit": "aligned UTC hourly net portfolio return",
+    "primary_cost": "base",
+    "primary_benchmark": "buy_and_hold",
+    "block_hours": [
+      24,
+      168
+    ],
+    "draws": 1999,
+    "seed": 17,
+    "multiplicity": "Holm across all prespecified asset, benchmark, cost and block comparisons",
+    "confirmatory_claim_allowed": false
+  },
+  "budget": {
+    "economic_evaluation_slots": 18,
+    "paired_comparison_slots": 24,
+    "authorized_attempts": 0,
+    "reruns_allowed": false
+  },
+  "evidence": {
+    "historical_reconciliation_sha256": null,
+    "independent_protocol_review_sha256": null,
+    "independent_budget_authority_sha256": null,
+    "independent_holdout_custody_sha256": null,
+    "security_disposition_sha256": null
+  },
+  "promotion": "BLOCKED"
+}

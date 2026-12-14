@@ -29,3 +29,14 @@ jobs:
           path: ${{ runner.temp }}/intelligence-evidence/
           if-no-files-found: error
           retention-days: 30
+      - name: Measure integrated workload and concurrent reservation exclusion
+        run: python -m quantedge.intelligence_performance "$RUNNER_TEMP/intelligence-performance" --revision "$(git rev-parse HEAD)"
+      - name: Verify performance evidence manifest
+        run: cd "$RUNNER_TEMP/intelligence-performance" && sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: intelligence-performance-python-${{ matrix.python }}
+          path: ${{ runner.temp }}/intelligence-performance/
+          if-no-files-found: warn
+          retention-days: 30

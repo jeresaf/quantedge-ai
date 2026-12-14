@@ -26,7 +26,7 @@ grep -Eq '^Ran 2 tests ' "$out/encrypted-tests.log"
 grep -qx 'OK' "$out/encrypted-tests.log"
 timeout 240 docker run "${args[@]}" "$image" /app/deployment/scratch_loss_rehearsal.py | tee "$out/loss-recovery.json"
 python3 - "$out" "$image" "$(git rev-parse HEAD)" <<'PY'
-import hashlib,json,sys
+import hashlib,json,re,sys
 from pathlib import Path
 p=Path(sys.argv[1])
 r=json.loads((p/"loss-recovery.json").read_text())
@@ -36,9 +36,10 @@ assert r["source_deleted"] is True and r["plaintext_snapshot_deleted"] is True
 assert r["negative_checks"]==["wrong_identity","wrong_manifest","damaged_ciphertext"]
 assert r["snapshot_execution"]=="BLOCKED" and r["real_orders"]==0
 assert r["production_admission"] is False
+assert re.fullmatch("[0-9a-f]{64}",r["evidence_sha256"])
 r.update(image_id=sys.argv[2],source_commit=sys.argv[3],encrypted_tests_passed=2,
          custody_tools_external=True,physical_host_recovery=False,source_blockers_inherited=True,
-         release_authorized=False,evidence_sha256={f.name:hashlib.sha256(f.read_bytes()).hexdigest()
+         release_authorized=False,artifact_sha256={f.name:hashlib.sha256(f.read_bytes()).hexdigest()
                                                    for f in sorted(p.iterdir()) if f.is_file()})
 (p/"review.json").write_text(json.dumps(r,sort_keys=True,indent=2)+"\n")
 print(json.dumps(r,sort_keys=True))

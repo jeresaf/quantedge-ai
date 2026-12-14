@@ -25,7 +25,8 @@ def fixture():
             "scan":{"source_blockers_inherited":True,"grype_matches":9,"coverage":"UNVERIFIED"},
             "integrity":{"first_image_id":SCRATCH,"source_image_id":ALPINE,"status":"FILESYSTEM_COMPARISON_PASSED"},
             "deterministic":{"source_image_id":ALPINE,"status":"PAYLOAD_REPRODUCIBLE"},
-            "workload":dict(work),"custody":dict(work),
+            "stdlib":{**work,"source_image_id":ALPINE,"security_gate":"BLOCKED","waivers":0,"verified_fixes":0,"verified_not_affected":0,"source_audit":{"source_file_count":1},"scanner_comparison":{"scratch_occurrences":9,"shared_identity_occurrences":9}},
+            "workload":dict(work),"custody":{**work,"evidence_sha256":"a"*64},
             "migration":dict(migration),"fencing":dict(migration),"races":dict(migration)}
 
 class ConsolidationTests(unittest.TestCase):
@@ -49,3 +50,16 @@ class ConsolidationTests(unittest.TestCase):
     def test_negative_experiment_not_promoted(self):
         d=fixture(); d["deterministic"]["status"]="BUILD_REJECTED"
         self.assertEqual(assess(d,COMMIT)["operational_status"],"REQUIRES_REVIEW")
+
+    def test_recovered_digest_cannot_be_replaced_by_artifact_map(self):
+        d=fixture(); d["custody"]["evidence_sha256"]={"loss-recovery.json":"a"*64}
+        with self.assertRaises(ValueError):
+            assess(d,COMMIT)
+    def test_stdlib_count_mismatch_rejected(self):
+        d=fixture(); d["stdlib"]["scanner_comparison"]["scratch_occurrences"]=8
+        with self.assertRaises(ValueError):
+            assess(d,COMMIT)
+    def test_stdlib_waiver_rejected(self):
+        d=fixture(); d["stdlib"]["waivers"]=1
+        with self.assertRaises(ValueError):
+            assess(d,COMMIT)

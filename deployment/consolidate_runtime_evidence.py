@@ -26,6 +26,7 @@ PATHS={
     "migration":"migration/review.json",
     "fencing":"fencing/review.json",
     "races":"claim-races/review.json",
+    "stdlib":"stdlib-usage-review.json",
 }
 def require(condition,message):
     if not condition:
@@ -50,7 +51,7 @@ def assess(rows,commit):
     require(rows["scratch"]["source_image_id"]==alpine,"scratch lineage mismatch")
     require(rows["integrity"]["first_image_id"]==scratch and rows["integrity"]["source_image_id"]==alpine,"integrity lineage mismatch")
     require(rows["deterministic"]["source_image_id"]==alpine,"deterministic lineage mismatch")
-    for key in ("workload","custody","components","native","headless","loader"):
+    for key in ("workload","custody","components","native","headless","loader","stdlib"):
         require(rows[key]["image_id"]==scratch and rows[key]["source_commit"]==commit,"scratch identity mismatch: "+key)
     for key in ("migration","fencing","races"):
         require(rows[key]["baseline_image_id"]==base and rows[key]["scratch_image_id"]==scratch
@@ -59,6 +60,10 @@ def assess(rows,commit):
     require(rows["native"]["source_image_id"]==alpine and rows["native"]["security_gate"]=="BLOCKED", "native lineage or security decision mismatch")
     require(rows["headless"]["source_image_id"]==alpine and rows["headless"]["security_gate"]=="BLOCKED", "headless lineage or security decision mismatch")
     require(rows["loader"]["source_image_id"]==alpine and rows["loader"]["security_gate"]=="BLOCKED", "loader lineage or security decision mismatch")
+    require(rows["stdlib"]["source_image_id"]==alpine and rows["stdlib"]["security_gate"]=="BLOCKED", "stdlib lineage or security decision mismatch")
+    require(rows["stdlib"]["scanner_comparison"]["scratch_occurrences"]==rows["scan"]["grype_matches"], "scratch scanner count mismatch")
+    require(rows["stdlib"]["waivers"]==rows["stdlib"]["verified_not_affected"]==rows["stdlib"]["verified_fixes"]==0,"unexpected security disposition")
+    require(isinstance(rows["custody"]["evidence_sha256"],str) and bool(re.fullmatch("[0-9a-f]{64}",rows["custody"]["evidence_sha256"])), "recovered payload digest missing")
     require(rows["combined"]["security_gate"]=="BLOCKED","independent security approval required")
     require(rows["scratch"]["source_blockers_inherited"] is True and rows["scan"]["source_blockers_inherited"] is True,
             "source blockers not retained")
@@ -93,15 +98,37 @@ def assess(rows,commit):
             "scratch_loader_executable_count":rows["loader"]["executable_count"],
             "scratch_grype_matches":rows["scan"]["grype_matches"],
             "scratch_scanner_coverage":rows["scan"]["coverage"],
+            "stdlib_source_file_count":rows["stdlib"]["source_audit"]["source_file_count"],
+            "scratch_shared_scanner_occurrences":rows["stdlib"]["scanner_comparison"]["shared_identity_occurrences"],
+            "recovered_payload_sha256":rows["custody"]["evidence_sha256"],
             "independent_physical_host_recovery":"UNVERIFIED",
             "independent_security_approval":"REQUIRED",
             "security_gate":"BLOCKED","release_authorized":False,"production_admission":False,
             "research_admission":False,"real_orders":0}
 
+def verify_review_files(root,rows):
+    """Verify the retained review inputs; authenticity still requires independent review."""
+    stdlib=rows["stdlib"]
+    names={"alpine/grype.json","scratch/grype.json","alpine/build-evidence.json",
+           "scratch/experiment.json","scratch/scan-review.json"}
+    require(set(stdlib["evidence_sha256"])==names,"unexpected stdlib evidence inventory")
+    for name,digest in stdlib["evidence_sha256"].items():
+        require(hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,"stdlib evidence hash mismatch: "+name)
+    custody=rows["custody"]
+    required={"loss-recovery.json","encrypted-tests.log","tool-sha256.txt","build.go.mod",
+              "build.go.sum","build-modules.txt","age-build.txt","age-keygen-build.txt"}
+    require(set(custody["artifact_sha256"])==required,"unexpected custody evidence inventory")
+    for name,digest in custody["artifact_sha256"].items():
+        require(hashlib.sha256((root/"scratch/custody"/name).read_bytes()).hexdigest()==digest,"custody artifact hash mismatch: "+name)
+    original=json.loads((root/"scratch/custody/loss-recovery.json").read_text())
+    require(original["evidence_sha256"]==custody["evidence_sha256"],"recovered payload digest mismatch")
+
 def main(root,commit):
     root=Path(root)
     raw={k:(root/p).read_bytes() for k,p in PATHS.items()}
-    result=assess({k:json.loads(v) for k,v in raw.items()},commit)
+    rows={k:json.loads(v) for k,v in raw.items()}
+    result=assess(rows,commit)
+    verify_review_files(root,rows)
     result["evidence_sha256"]={PATHS[k]:hashlib.sha256(v).hexdigest() for k,v in raw.items()}
     (root/"qualification-summary.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
     print(json.dumps(result,sort_keys=True))

@@ -12,8 +12,8 @@ candidate="$(docker image inspect python:3.13-slim-bookworm --format '{{index .R
 [[ "$candidate" =~ @sha256:[0-9a-f]{64}$ ]]
 docker build --platform linux/amd64 -f deployment/Dockerfile -t quantedge-comparison:baseline .
 docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$candidate" -f deployment/Dockerfile.comparison -t quantedge-comparison:candidate .
-docker pull --platform linux/amd64 python:3.13-alpine
-alpine="$(docker image inspect python:3.13-alpine --format '{{index .RepoDigests 0}}')"
+alpine="python@sha256:b47659d21a60135f52f162f9a9234784dcef99bdbaf6cd57c8486bfd0eddb29d"
+docker pull --platform linux/amd64 "$alpine"
 [[ "$alpine" =~ @sha256:[0-9a-f]{64}$ ]]
 docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$alpine" -f deployment/Dockerfile.alpine-comparison -t quantedge-comparison:alpine .
 for kind in baseline candidate alpine; do
@@ -37,9 +37,13 @@ for block in Path("/lib/apk/db/installed").read_text().split("\n\n"):
   docker run --rm --network none --entrypoint python "$image" -c 'import importlib.metadata as m,json; print(json.dumps(sorted(({"name":d.metadata["Name"],"version":d.version} for d in m.distributions()),key=lambda d:d["name"].lower())))' > "$out/python-packages.json"
   python3 deployment/release_inventory.py --commit "$(git rev-parse HEAD)" --base "$base" --image "$image" --package-type "$package_type" --os-packages "$out/os-packages.tsv" --python-packages "$out/python-packages.json" --output "$out"
   docker save "$image" -o "$root/runtime.tar"
-  "$scanner" image --skip-db-update --input "$root/runtime.tar" --scanners vuln --format json --output "$out/vulnerabilities.json" --timeout 10m
+  "$scanner" image --skip-db-update --input "$root/runtime.tar" --scanners vuln --format json --output "$out/vulnerabilities.json" --timeout 10m 2>&1 | tee "$out/scanner.log"
   rm "$root/runtime.tar"
   python3 deployment/vulnerability_gate.py "$out"
+  python3 deployment/comparison_coverage.py "$out"
+  if [[ "$kind" == alpine ]]; then
+    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1024m --cpus 1 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777 --user 10001:10001 -v "$(pwd)/tests:/app/tests:ro" -v "$(pwd)/deployment:/app/deployment:ro" --entrypoint python "$image" -m unittest discover -s tests -v > "$out/regression.log" 2>&1 || { cat "$out/regression.log"; exit 1; }
+  fi
   fixture="$(mktemp -d)"
   chmod 755 "$fixture"
   mkdir -m 700 "$fixture/state"
@@ -59,7 +63,8 @@ import json,sys
 from pathlib import Path
 root=Path(sys.argv[1])
 rows={k:json.loads((root/k/"security-decision.json").read_text()) for k in ("baseline","candidate","alpine")}
-result={"classification":"COMPARATIVE_CANDIDATE_EVIDENCE_ONLY","runtimes":rows,"promotion":"BLOCKED","production_admission":False,"real_orders":0}
+coverage={k:json.loads((root/k/"coverage.json").read_text()) for k in rows}
+result={"coverage":coverage,"classification":"COMPARATIVE_CANDIDATE_EVIDENCE_ONLY","runtimes":rows,"promotion":"BLOCKED","production_admission":False,"real_orders":0}
 (root/"comparison.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
 print(json.dumps(result,sort_keys=True))
 PY

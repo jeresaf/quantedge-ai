@@ -70,6 +70,7 @@ def assess(rows,manifest):
             "dependency_count":sum(len(r["needed"]) for r in rows),
             "missing_name_matches":missing,"multiple_name_matches":multiple,
             "missing_interpreters":missing_interpreters,"native_files":rows,
+            "path_aliases":{p:resolve(p,paths) for p in sorted(paths) if "link" in paths[p] and resolve(p,paths) in native},
             "python_tree_unattributed_count":sum(r["provenance_status"]=="PYTHON_INSTALL_TREE_PATH_ONLY" for r in rows),
             "verified_build_provenance":0,"loader_resolution":"UNVERIFIED","coverage":"UNVERIFIED",
             "source_blockers_inherited":True,"security_gate":"BLOCKED",

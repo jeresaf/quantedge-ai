@@ -43,6 +43,8 @@ docker run "${args[@]}" -v "$(pwd)/deployment:/review:ro" --entrypoint /usr/loca
 PYTHONPATH=. python3 deployment/scratch_component_review.py "$out" "$image" "$(git rev-parse HEAD)"
 python3 deployment/scratch_native_review.py "$out" "$image" "$(git rev-parse HEAD)"
 PYTHONPATH=. python3 deployment/scratch_headless_review.py "$out" "$parent" "$image" "$(git rev-parse HEAD)"
+docker run "${args[@]}" -v "$(pwd)/deployment:/review:ro" -v "$out/native-review.json:/native-review.json:ro" --entrypoint /usr/local/bin/python "$image" /review/scratch_loader_probe.py /native-review.json > "$out/loader-probe.json"
+python3 deployment/scratch_loader_review.py "$out" "$image" "$(git rev-parse HEAD)"
 bash deployment/check_scratch_rebuild.sh "$parent" "$image" "$out"
 # Missing installed-package metadata is not a clean security result.
 fixture=""

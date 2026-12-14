@@ -1,18 +1,20 @@
-"""Independent exported filesystem comparison; no claim of full OCI reproducibility."""
+"""Compare scratch image layers against source content; not full OCI reproducibility."""
+import gzip
 import hashlib
+import io
 import json
 import sys
 import tarfile
 from pathlib import Path, PurePosixPath
 
-INJECTED={"/.dockerenv","/etc/hosts","/etc/hostname","/etc/resolv.conf"}
+INJECTED=set()  # Image layers must not receive container-export exclusions.
 PROVENANCE="/usr/share/quantedge-source/"
 MANIFEST=PROVENANCE+"assembled-files.json"
 SOURCE_APK=PROVENANCE+"source-apk-installed.txt"
 
-def inventory(filename):
+def inventory(filename=None, *, fileobj=None):
     rows={}
-    with tarfile.open(filename,"r:*") as archive:
+    with tarfile.open(filename, mode="r:*", fileobj=fileobj) as archive:
         for member in archive:
             path=PurePosixPath(member.name)
             if path.is_absolute() or ".." in path.parts:
@@ -33,6 +35,41 @@ def inventory(filename):
             else:
                 row.update(kind="special",type=member.type.hex())
             rows[name]=row
+    return rows
+
+def saved_image_inventory(filename, expected_id):
+    """Validate config and uncompressed layer hashes before reading a scratch image."""
+    rows={}
+    with tarfile.open(filename,"r:*") as outer:
+        def read(name):
+            p=PurePosixPath(name)
+            if p.is_absolute() or ".." in p.parts:
+                raise ValueError("unsafe saved image member")
+            with outer.extractfile(name) as stream:
+                return stream.read()
+        manifest=json.loads(read("manifest.json"))
+        if len(manifest)!=1:
+            raise ValueError("expected a single saved image")
+        entry=manifest[0]
+        config_raw=read(entry["Config"])
+        if "sha256:"+hashlib.sha256(config_raw).hexdigest()!=expected_id:
+            raise ValueError("saved image config digest mismatch")
+        config=json.loads(config_raw)
+        diffs=config["rootfs"]["diff_ids"]
+        if not diffs or len(diffs)!=len(entry["Layers"]):
+            raise ValueError("saved image layer count mismatch")
+        for name,digest in zip(entry["Layers"],diffs):
+            raw=read(name)
+            if raw.startswith(b"\x1f\x8b"):
+                raw=gzip.decompress(raw)
+            if "sha256:"+hashlib.sha256(raw).hexdigest()!=digest:
+                raise ValueError("saved image layer digest mismatch")
+            for path,row in inventory(fileobj=io.BytesIO(raw)).items():
+                if PurePosixPath(path).name.startswith(".wh."):
+                    raise ValueError("unexpected scratch whiteout")
+                if path in rows and (row["kind"]!="directory" or rows[path]["kind"]!="directory"):
+                    raise ValueError("unexpected overlapping scratch layer paths")
+                rows[path]=row
     return rows
 
 def identity(row):
@@ -70,9 +107,11 @@ def assess(source, first, repeat, manifest):
 def main(source,first,repeat,out):
     out=Path(out)
     manifest=(out/"assembled-files.json").read_bytes()
-    result=assess(inventory(source),inventory(first),inventory(repeat),json.loads(manifest))
     images=json.loads((out/"rebuild-images.json").read_text())
     p,a,b=images
+    result=assess(inventory(source),saved_image_inventory(first,a["Id"]),
+                  saved_image_inventory(repeat,b["Id"]),json.loads(manifest))
+    result["scratch_inventory_method"]="DIGEST_VERIFIED_SAVED_IMAGE_LAYERS"
     result.update(source_image_id=p["Id"],first_image_id=a["Id"],repeat_image_id=b["Id"],
                   image_ids_equal=a["Id"]==b["Id"],
                   manifest_sha256=hashlib.sha256(manifest).hexdigest())

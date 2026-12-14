@@ -21,7 +21,7 @@ docker build --no-cache --network none --pull=false --platform linux/amd64 -f de
 repeat="$(docker image inspect quantedge-comparison:scratch-repeat --format '{{.Id}}')"
 [[ "$(docker image inspect quantedge-comparison:alpine --format '{{.Id}}')" == "$parent" ]]
 export_image "$parent" "$tmp/source.tar"
-export_image "$first" "$tmp/first.tar"
-export_image "$repeat" "$tmp/repeat.tar"
+docker save "$first" -o "$tmp/first.tar"
+docker save "$repeat" -o "$tmp/repeat.tar"
 docker image inspect "$parent" "$first" "$repeat" > "$out/rebuild-images.json"
 python3 deployment/scratch_integrity_review.py "$tmp/source.tar" "$tmp/first.tar" "$tmp/repeat.tar" "$out"

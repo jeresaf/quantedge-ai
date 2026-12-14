@@ -1,0 +1,95 @@
+"""Consolidate one comparative run. Never grant release or research authority."""
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+PATHS={
+    "baseline":"baseline/security-decision.json",
+    "bookworm":"candidate/security-decision.json",
+    "alpine":"alpine/security-decision.json",
+    "combined":"alpine/combined-security.json",
+    "remediation":"alpine/remediation-review.json",
+    "applicability":"alpine/applicability-review.json",
+    "scratch":"scratch/experiment.json",
+    "inherited":"scratch/inherited-source-security.json",
+    "scan":"scratch/scan-review.json",
+    "integrity":"scratch/integrity-review.json",
+    "deterministic":"scratch/deterministic/result.json",
+    "workload":"scratch/workload/review.json",
+    "custody":"scratch/custody/review.json",
+    "migration":"migration/review.json",
+    "fencing":"fencing/review.json",
+    "races":"claim-races/review.json",
+}
+def require(condition,message):
+    if not condition:
+        raise ValueError(message)
+
+def assess(rows,commit):
+    require(bool(re.fullmatch("[0-9a-f]{40}",commit)),"invalid commit")
+    require(set(rows)==set(PATHS),"incomplete evidence")
+    for key,row in rows.items():
+        if "source_commit" in row:
+            require(row["source_commit"]==commit,"commit mismatch: "+key)
+        require(row.get("release_authorized") is not True and row.get("production_admission") is not True,
+                "unexpected authorization: "+key)
+    base=rows["baseline"]["image_id"]
+    alpine=rows["alpine"]["image_id"]
+    scratch=rows["scratch"]["image_id"]
+    for image in (base,alpine,scratch,rows["bookworm"]["image_id"]):
+        require(isinstance(image,str) and bool(re.fullmatch("sha256:[0-9a-f]{64}",image)),"invalid image")
+    for key in ("combined","remediation","applicability"):
+        require(rows[key]["image_id"]==alpine and rows[key]["source_commit"]==commit,"Alpine identity mismatch: "+key)
+    require(rows["inherited"]==rows["combined"],"inherited security evidence differs")
+    require(rows["scratch"]["source_image_id"]==alpine,"scratch lineage mismatch")
+    require(rows["integrity"]["first_image_id"]==scratch and rows["integrity"]["source_image_id"]==alpine,"integrity lineage mismatch")
+    require(rows["deterministic"]["source_image_id"]==alpine,"deterministic lineage mismatch")
+    for key in ("workload","custody"):
+        require(rows[key]["image_id"]==scratch and rows[key]["source_commit"]==commit,"scratch identity mismatch: "+key)
+    for key in ("migration","fencing","races"):
+        require(rows[key]["baseline_image_id"]==base and rows[key]["scratch_image_id"]==scratch
+                and rows[key]["source_commit"]==commit,"migration identity mismatch: "+key)
+    require(rows["combined"]["security_gate"]=="BLOCKED","independent security approval required")
+    require(rows["scratch"]["source_blockers_inherited"] is True and rows["scan"]["source_blockers_inherited"] is True,
+            "source blockers not retained")
+    checks={
+        "signed_service":rows["scratch"]["experiment_status"]=="SIGNED_SERVICE_AND_REGRESSION_PASSED_SECURITY_UNVERIFIED",
+        "filesystem_integrity":rows["integrity"]["status"]=="FILESYSTEM_COMPARISON_PASSED",
+        "same_source_determinism":rows["deterministic"]["status"]=="PAYLOAD_REPRODUCIBLE",
+        "workload":rows["workload"]["status"]=="PASS",
+        "encrypted_loss_recovery":rows["custody"]["status"]=="PASS",
+        "sequential_migration":rows["migration"]["status"]=="PASS",
+        "interrupted_claim_fencing":rows["fencing"]["status"]=="PASS",
+        "synchronized_claim_races":rows["races"]["status"]=="PASS",
+    }
+    return {"classification":"COMPARATIVE_QUALIFICATION_CONSOLIDATION_ONLY",
+            "source_commit":commit,"baseline_image_id":base,"alpine_image_id":alpine,"scratch_image_id":scratch,
+            "operational_checks":checks,
+            "operational_status":"PASS" if all(checks.values()) else "REQUIRES_REVIEW",
+            "trivy_counts":{k:rows[k]["counts"] for k in ("baseline","bookworm","alpine")},
+            "combined_alpine_findings":rows["combined"]["finding_count"],
+            "blocking_occurrences":rows["combined"]["blocking_occurrences"],
+            "blocking_ids":rows["combined"]["distinct_blocking_ids"],
+            "verified_fixes":rows["remediation"]["verified_fixes"],
+            "verified_not_affected":rows["applicability"]["verified_not_affected"],
+            "scratch_grype_matches":rows["scan"]["grype_matches"],
+            "scratch_scanner_coverage":rows["scan"]["coverage"],
+            "independent_physical_host_recovery":"UNVERIFIED",
+            "independent_security_approval":"REQUIRED",
+            "security_gate":"BLOCKED","release_authorized":False,"production_admission":False,
+            "research_admission":False,"real_orders":0}
+
+def main(root,commit):
+    root=Path(root)
+    raw={k:(root/p).read_bytes() for k,p in PATHS.items()}
+    result=assess({k:json.loads(v) for k,v in raw.items()},commit)
+    result["evidence_sha256"]={PATHS[k]:hashlib.sha256(v).hexdigest() for k,v in raw.items()}
+    (root/"qualification-summary.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+    print(json.dumps(result,sort_keys=True))
+    if result["operational_status"]!="PASS":
+        raise SystemExit(1)
+
+if __name__=="__main__":
+    main(*sys.argv[1:])

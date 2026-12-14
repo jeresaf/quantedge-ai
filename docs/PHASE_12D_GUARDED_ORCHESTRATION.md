@@ -1,0 +1,10 @@
+# Phase 12D.4 — transactional critic-guarded supervisor
+
+Baseline 479432d4e5ac6a4899cb3644d97e139371050d98 passed 20/20 visible hosted workflows. This separate guarded database reuses the atomic orchestration reference, specialist report, critic assessment, disagreement resolver and consensus requirements. Each committed transition is one canonical bounded record containing all evidence, chained to the preceding transition. The transaction checks a composite cursor/head, reconstructs the preceding history and commits the next complete record. A blocked disposition is terminal for this fixture: data gap stops at role 2, missing design fields at role 4 before validation, risk veto at role 6, nominal at role 10. Cancellation is supported only while pending. Local escalation notices can be recorded after a block, but never clear reviews or permit another transition.
+
+    python -m quantedge.intelligence_guarded create /tmp/qe-guarded.db --scenario validation_veto
+    python -m quantedge.intelligence_guarded show /tmp/qe-guarded.db
+    python -m quantedge.intelligence_guarded advance /tmp/qe-guarded.db --cursor <current-cursor> --head <current-head>
+    python -m quantedge.intelligence_guarded record-notice /tmp/qe-guarded.db --cursor <current-cursor> --head <current-head> --requirement <next-requirement-sha256>
+
+Use a fresh private path. Seven regression methods cover all stopping points, no later adapter invocation, cancellation, notices, injected late failure, concurrency and evidence tampering. Invalid computation or integrity exceptions abort rather than publish a false decision; no external submitted reports or actual reviewer interface. Full deterministic history is recomputed on read; atomic records do not imply exactly-once computations, authenticated evidence, distributed fencing or power-loss durability. Earlier reference stores are unchanged. No model calls, financial evaluation, market data, holdout, real orders, admission or override. Hosted qualification pending; local tests deferred.

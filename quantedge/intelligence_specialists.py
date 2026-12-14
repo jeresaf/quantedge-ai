@@ -5,7 +5,7 @@ Outputs are design descriptions, not economic evaluations or execution instructi
 import argparse
 from pathlib import Path
 from .experiment_registry import canonical,digest
-from .intelligence_architecture import authorize_design
+from .intelligence_capabilities import authorize_inputs,validate_output
 from .intelligence_messaging import verified_state
 from .intelligence_portability import verify
 
@@ -77,10 +77,8 @@ def run(state):
     previous=digest({"classification":CLASSIFICATION,"task_sha256":task_id})
     for event in state["events"]:
         role=event["role"]
-        contract=authorize_design(role,event["action"])
         parents={name:outputs[name] for name in event["input_receipts"]}
-        if role!="MONITOR" and set(parents)!=set(contract.requires):
-            raise ValueError("unexpected adapter dependency")
+        contract=authorize_inputs(event,scenario,parents,rows,state["status"])
         if role=="MONITOR":
             product={"checkpoint_status":state["status"],
                      "recorded_roles":len(rows),
@@ -99,6 +97,8 @@ def run(state):
                   or role in ("VALIDATION","RISK") and product["decision"]=="VETO")
             if veto!=(event["status"]=="FIXTURE_VETO"):
                 raise ValueError("adapter decision disagrees with route")
+        validate_output(role,event["action"],scenario,event["status"],product,
+                        prior=rows,checkpoint_status=state["status"])
         body={"sequence":event["seq"],"role":role,"action":contract.action,
               "product":contract.product,"status":event["status"],"task_sha256":task_id,
               "route_receipt_sha256":event["sha256"],

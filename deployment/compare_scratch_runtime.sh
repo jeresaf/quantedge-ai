@@ -95,3 +95,4 @@ python3 -c 'import json,sys; a,b=[json.load(open(p)) for p in sys.argv[1:]]; ass
 sudo chown -R "$(id -u):$(id -g)" "$fixture/state"
 PYTHONPATH=. python3 deployment/signed_smoke.py verify "$fixture/state" "$fixture/policy.json" > "$out/signed-verification.json"
 status SIGNED_SERVICE_AND_REGRESSION_PASSED_SECURITY_UNVERIFIED
+bash deployment/check_deterministic_scratch.sh "$parent" "$image" "$out"

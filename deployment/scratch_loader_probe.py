@@ -9,9 +9,27 @@ import subprocess
 import sys
 from pathlib import Path
 
+if __package__:
+    from .scratch_loader_review import parse_loader_targets
+else:
+    from scratch_loader_review import parse_loader_targets
+
 def fingerprint(path):
     with open(path,"rb") as f:
         return hashlib.file_digest(f,"sha256").hexdigest()
+
+def observe_loader_targets(output):
+    """Resolve reported paths inside this image, including symlinks and dot segments."""
+    observations={}
+    for target in sorted(set(parse_loader_targets(output).values())):
+        try:
+            canonical=os.path.realpath(target,strict=True)
+            if not Path(canonical).is_file():
+                raise ValueError("loader target is not a file")
+            observations[target]={"canonical_path":canonical,"sha256":fingerprint(canonical)}
+        except (OSError,ValueError) as exc:
+            observations[target]={"error":str(exc)}
+    return observations
 
 def module_name(path):
     if not path.startswith("/usr/local/lib/python3.13/lib-dynload/"):
@@ -59,8 +77,10 @@ def probe(native):
         if not loader:
             raise ValueError("expected dynamic executable interpreter")
         r=subprocess.run([loader,"--list",path],capture_output=True,text=True,timeout=20)
+        output=r.stdout+r.stderr
         executables.append({"path":path,"sha256":fingerprint(path),"interpreter":loader,
-                            "returncode":r.returncode,"output":r.stdout+r.stderr})
+                            "returncode":r.returncode,"output":output,
+                            "observed_targets":observe_loader_targets(output) if r.returncode==0 else {}})
     return {"classification":"RESTRICTED_LOADER_PROBE_ONLY","modules":modules,"executables":executables,
             "native_review_sha256":fingerprint(sys.argv[1]),
             "uid":os.getuid(),"network_interfaces":sorted(os.listdir("/sys/class/net"))}

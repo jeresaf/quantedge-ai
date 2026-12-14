@@ -5,6 +5,14 @@ import re
 import sys
 from pathlib import Path
 
+def parse_loader_targets(output):
+    resolved={}
+    for name,target in re.findall(r"(?m)^\s*(\S+)\s+=>\s+(/\S+)\s+\(",output):
+        if name in resolved and resolved[name]!=target:
+            raise ValueError("conflicting loader targets: "+name)
+        resolved[name]=target
+    return resolved
+
 def assess(native,probe):
     if probe["uid"]!=10001 or probe["network_interfaces"]!=["lo"]:
         raise ValueError("unexpected probe isolation")
@@ -37,14 +45,23 @@ def assess(native,probe):
         if r["returncode"]!=0:
             failures.append({"path":p,"reason":"LOADER_LIST_FAILED"})
             continue
-        resolved=dict(re.findall(r"(?m)^\s*(\S+)\s+=>\s+(/\S+)\s+\(",r["output"]))
-        # Match reported paths via the static manifest alias table, not basename alone.
+        resolved=parse_loader_targets(r["output"])
+        observed=r["observed_targets"]
+        if set(observed)!=set(resolved.values()):
+            failures.append({"path":p,"reason":"LOADER_OBSERVATION_SET_DIFFERS"})
         for dep in rows[p]["dependency_candidates"]:
             target=resolved.get(dep["needed"])
             if not target:
                 failures.append({"path":p,"reason":"LOADER_DEPENDENCY_NOT_REPORTED","needed":dep["needed"]})
-            elif target not in dep["candidate_paths"] and native.get("path_aliases",{}).get(target) not in dep["candidate_paths"]:
-                failures.append({"path":p,"reason":"LOADER_TARGET_DIFFERS","needed":dep["needed"],"target":target})
+                continue
+            observation=observed.get(target,{})
+            canonical=observation.get("canonical_path")
+            # The actual container resolves the path, not a host lexical approximation.
+            # Require the resolved bytes to match the precise static candidate.
+            if (canonical not in dep["candidate_paths"] or canonical not in rows
+                    or observation.get("sha256")!=rows[canonical]["sha256"]):
+                failures.append({"path":p,"reason":"LOADER_TARGET_IDENTITY_DIFFERS",
+                                 "needed":dep["needed"],"target":target,"canonical_path":canonical})
     if len(exec_paths)!=2 or "/usr/bin/openssl" not in exec_paths or not any(p.startswith("/usr/local/bin/python") for p in exec_paths):
         raise ValueError("required executable probes missing")
     return {"classification":"BOUNDED_DYNAMIC_LOADER_VERIFICATION_ONLY",

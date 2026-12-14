@@ -15,6 +15,7 @@ PATHS={
     "scratch":"scratch/experiment.json",
     "inherited":"scratch/inherited-source-security.json",
     "scan":"scratch/scan-review.json",
+    "components":"scratch/component-review.json",
     "integrity":"scratch/integrity-review.json",
     "deterministic":"scratch/deterministic/result.json",
     "workload":"scratch/workload/review.json",
@@ -46,11 +47,12 @@ def assess(rows,commit):
     require(rows["scratch"]["source_image_id"]==alpine,"scratch lineage mismatch")
     require(rows["integrity"]["first_image_id"]==scratch and rows["integrity"]["source_image_id"]==alpine,"integrity lineage mismatch")
     require(rows["deterministic"]["source_image_id"]==alpine,"deterministic lineage mismatch")
-    for key in ("workload","custody"):
+    for key in ("workload","custody","components"):
         require(rows[key]["image_id"]==scratch and rows[key]["source_commit"]==commit,"scratch identity mismatch: "+key)
     for key in ("migration","fencing","races"):
         require(rows[key]["baseline_image_id"]==base and rows[key]["scratch_image_id"]==scratch
                 and rows[key]["source_commit"]==commit,"migration identity mismatch: "+key)
+    require(rows["components"]["source_image_id"]==alpine and rows["components"]["security_gate"]=="BLOCKED", "component lineage or security decision mismatch")
     require(rows["combined"]["security_gate"]=="BLOCKED","independent security approval required")
     require(rows["scratch"]["source_blockers_inherited"] is True and rows["scan"]["source_blockers_inherited"] is True,
             "source blockers not retained")
@@ -74,6 +76,8 @@ def assess(rows,commit):
             "blocking_ids":rows["combined"]["distinct_blocking_ids"],
             "verified_fixes":rows["remediation"]["verified_fixes"],
             "verified_not_affected":rows["applicability"]["verified_not_affected"],
+            "scratch_files_accounted":rows["components"]["files_accounted"],
+            "scratch_unattributed_native_count":rows["components"]["unattributed_native_count"],
             "scratch_grype_matches":rows["scan"]["grype_matches"],
             "scratch_scanner_coverage":rows["scan"]["coverage"],
             "independent_physical_host_recovery":"UNVERIFIED",

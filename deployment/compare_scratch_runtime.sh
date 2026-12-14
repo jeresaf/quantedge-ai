@@ -39,6 +39,8 @@ docker run "${args[@]}" --entrypoint /usr/local/bin/python "$image" -c 'from pat
 docker run "${args[@]}" --entrypoint /usr/local/bin/python "$image" -c 'from pathlib import Path; print(Path("/usr/share/quantedge-source/source-apk-installed.txt").read_text(),end="")' > "$out/source-apk-installed.txt"
 cmp "$root/alpine/apk-installed.txt" "$out/source-apk-installed.txt"
 python3 deployment/scratch_ownership_review.py "$out"
+docker run "${args[@]}" -v "$(pwd)/deployment:/review:ro" --entrypoint /usr/local/bin/python "$image" /review/scratch_file_inventory.py > "$out/file-inventory.json"
+PYTHONPATH=. python3 deployment/scratch_component_review.py "$out" "$image" "$(git rev-parse HEAD)"
 bash deployment/check_scratch_rebuild.sh "$parent" "$image" "$out"
 # Missing installed-package metadata is not a clean security result.
 fixture=""

@@ -37,6 +37,8 @@ jobs:
         run: bash deployment/build_custody_tools.sh "$RUNNER_TEMP/scratch-custody-tools"
       - name: Qualify scratch encrypted recovery
         run: bash deployment/check_scratch_custody.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/scratch-custody-tools"
+      - name: Qualify disposable runtime migration and rollback
+        run: bash deployment/check_runtime_migration.sh "$RUNNER_TEMP/comparison-evidence"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

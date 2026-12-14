@@ -42,6 +42,15 @@ for block in Path("/lib/apk/db/installed").read_text().split("\n\n"):
   python3 deployment/vulnerability_gate.py "$out"
   python3 deployment/comparison_coverage.py "$out"
   if [[ "$kind" == alpine ]]; then
+    # Fetch distribution advisory evidence on the host, never inside the runtime.
+    docker run --rm --network none --entrypoint cat "$image" /lib/apk/db/installed > "$out/apk-installed.txt"
+    for channel in main community; do
+      curl --fail --silent --show-error --location --retry 2 --max-time 60 --max-filesize 33554432 "https://secdb.alpinelinux.org/v3.25/$channel.json" -o "$out/secdb-$channel.json" || {
+        rm -f "$out/secdb-$channel.json"
+        echo "Alpine advisory feed unavailable: $channel" >&2
+      }
+    done
+    python3 deployment/alpine_secdb_review.py "$out"
     # Run the complete portable suite, retaining the Debian-only module on host CI.
     docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1024m --cpus 1 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777 --user 10001:10001 \
       -v "$(pwd)/tests:/app/tests:ro" -v "$(pwd)/deployment:/app/deployment:ro" \
@@ -70,7 +79,7 @@ from pathlib import Path
 root=Path(sys.argv[1])
 rows={k:json.loads((root/k/"security-decision.json").read_text()) for k in ("baseline","candidate","alpine")}
 coverage={k:json.loads((root/k/"coverage.json").read_text()) for k in rows}
-result={"coverage":coverage,"classification":"COMPARATIVE_CANDIDATE_EVIDENCE_ONLY","runtimes":rows,"promotion":"BLOCKED","production_admission":False,"real_orders":0}
+result={"alpine_secdb":json.loads((root/"alpine"/"secdb-review.json").read_text()),"coverage":coverage,"classification":"COMPARATIVE_CANDIDATE_EVIDENCE_ONLY","runtimes":rows,"promotion":"BLOCKED","production_admission":False,"real_orders":0}
 (root/"comparison.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
 print(json.dumps(result,sort_keys=True))
 PY

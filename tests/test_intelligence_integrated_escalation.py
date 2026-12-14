@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -97,15 +98,15 @@ class IntegratedEscalationTests(unittest.TestCase):
             p=Path(tmp)/"fixture"
             s=blocked(p,"data_gap")
             sha=s["policy"]["sha256"]
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("CREATE TRIGGER fail_notice AFTER INSERT ON provider_event BEGIN SELECT RAISE(ABORT,'injected'); END")
             with self.assertRaises(sqlite3.IntegrityError):
                 acknowledge(p,s)
             self.assertEqual(snapshot(p,sha),s)
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("DROP TRIGGER fail_notice")
             s=acknowledge(p,s)
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("UPDATE provider_event SET record=replace(record, 'LOCAL_ESCALATION_NOTICE_RECORDED', 'REVIEW_APPROVED') WHERE seq=?",(len(s["events"]),))
             with self.assertRaises(ValueError):
                 snapshot(p,sha)

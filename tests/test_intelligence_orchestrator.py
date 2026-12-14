@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -57,13 +58,13 @@ class UnifiedOrchestrationTests(unittest.TestCase):
             p=Path(tmp)/"fixture.db"
             state=step(p,create(p,"nominal"))
             # Force a late database error after route/message/ack insertion.
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("""CREATE TRIGGER fixture_failure BEFORE INSERT ON specialist_output
                               BEGIN SELECT RAISE(ABORT,'injected fixture failure'); END""")
             with self.assertRaises(sqlite3.IntegrityError):
                 step(p,state)
             self.assertEqual(snapshot(p),state)
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("DROP TRIGGER fixture_failure")
             after=step(p,state)
             self.assertEqual(after["cursor"],2)
@@ -90,7 +91,7 @@ class UnifiedOrchestrationTests(unittest.TestCase):
                 state=create(p,"nominal")
                 for _ in range(3):
                     state=step(p,state)
-                with sqlite3.connect(p) as db:
+                with closing(sqlite3.connect(p)) as db,db:
                     db.execute("DELETE FROM "+table+" WHERE seq=1")
                 with self.assertRaises(ValueError):
                     snapshot(p)

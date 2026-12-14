@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -123,13 +124,13 @@ class ConsensusDocketTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 create(*paths,path,sha)
             self.assertEqual(snapshot(path,evidence_sha),after)
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db,db:
                 db.execute("UPDATE escalation_notice SET receipt='{}'")
             with self.assertRaises(ValueError):
                 snapshot(path,evidence_sha)
         with TemporaryDirectory() as tmp:
             path,state,_,_=setup(Path(tmp),"nominal")
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db,db:
                 db.execute("UPDATE docket SET decision='{}'")
             with self.assertRaises(ValueError):
                 snapshot(path,state["decision"]["evidence_sha256"])

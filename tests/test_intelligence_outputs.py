@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -107,7 +108,7 @@ class PersistentSpecialistOutputTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 create(bundle,path,sha)
             self.assertEqual(snapshot(path,sha),after)
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db,db:
                 db.execute("DELETE FROM specialist_output WHERE seq=1")
             with self.assertRaises(ValueError):
                 snapshot(path,sha)

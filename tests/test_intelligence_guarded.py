@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -82,13 +83,13 @@ class GuardedSupervisorTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             p=Path(tmp)/"fixture"
             s=step(p,create(p,"data_gap"))
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("""CREATE TRIGGER fixture_failure AFTER INSERT ON guarded_transition
                               BEGIN SELECT RAISE(ABORT,'injected failure'); END""")
             with self.assertRaises(sqlite3.IntegrityError):
                 step(p,s)
             self.assertEqual(snapshot(p),s)
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("DROP TRIGGER fixture_failure")
             self.assertEqual(step(p,s)["status"],"BLOCKED")
 
@@ -115,14 +116,14 @@ class GuardedSupervisorTests(unittest.TestCase):
             p=Path(tmp)/"fixture"
             s=finish(p,create(p,"risk_veto"))
             s=record_notice(p,s["cursor"],s["head"],s["next_requirement"]["sha256"])
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("UPDATE escalation_notice SET record='{}'")
             with self.assertRaises(ValueError):
                 snapshot(p)
         with TemporaryDirectory() as tmp:
             p=Path(tmp)/"fixture"
             finish(p,create(p,"nominal"))
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("UPDATE guarded_transition SET record='{}' WHERE seq=2")
             with self.assertRaises(ValueError):
                 snapshot(p)

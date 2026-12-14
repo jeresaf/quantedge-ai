@@ -5,6 +5,7 @@ from pathlib import Path
 import platform
 import re
 import sqlite3
+from contextlib import closing
 
 from .experiment_registry import canonical,digest
 from .intelligence_provider_guarded import create,snapshot,advance,reserve,recover,finish
@@ -115,7 +116,7 @@ def run(output,revision):
     state=create(path,"nominal")
     policy=state["policy"]["sha256"]
     _,row,reserved=reserve(path,policy,0,state["head"])
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db,db:
         db.execute("CREATE TRIGGER fail_completion AFTER INSERT ON provider_event BEGIN SELECT RAISE(ABORT,'qualification fault'); END")
     try:
         recover(path,policy,row["sha256"])
@@ -124,7 +125,7 @@ def run(output,revision):
     else:
         raise RuntimeError("completion failure not injected")
     require(snapshot(path,policy)==reserved,"reservation lost on rollback")
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db,db:
         db.execute("DROP TRIGGER fail_completion")
     state=recover(path,policy,row["sha256"])
     record("rollback",path,state)

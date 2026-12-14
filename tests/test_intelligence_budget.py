@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -122,7 +123,7 @@ class SharedBudgetTests(unittest.TestCase):
                 reserve(db,sha,"RESEARCH")
             self.assertEqual(snapshot(db,sha),before)
             _,_,after=reserve(db,sha,"SUPERVISOR")
-            with sqlite3.connect(db) as conn:
+            with closing(sqlite3.connect(db)) as conn,conn:
                 conn.execute("UPDATE budget_event SET receipt=replace(receipt, '\"attempts\":1', '\"attempts\":0')")
             with self.assertRaises(ValueError):
                 snapshot(db,sha)

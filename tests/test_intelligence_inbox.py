@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -103,7 +104,7 @@ class PersistentInboxTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 create(bundle,db,sha)
             self.assertEqual(snapshot(db,sha),after)
-            with sqlite3.connect(db) as conn:
+            with closing(sqlite3.connect(db)) as conn,conn:
                 conn.execute("UPDATE acknowledgement SET receipt='{}'")
             with self.assertRaises(ValueError):
                 snapshot(db,sha)

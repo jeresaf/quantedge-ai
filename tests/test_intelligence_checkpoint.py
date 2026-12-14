@@ -1,5 +1,6 @@
 import concurrent.futures
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -70,7 +71,7 @@ class IntelligenceCheckpointTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 create(path,"risk_veto")
             advance(path,0,state["head"])
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db,db:
                 db.execute("UPDATE transition SET receipt='{}'")
             with self.assertRaises(ValueError):
                 snapshot(path)

@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -92,7 +93,7 @@ class InvocationTests(unittest.TestCase):
             self.assertEqual(snapshot(path,sha),initial)
             _,reserved=reserve(path,sha)
             recover(path,sha,reserved["head"])
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db,db:
                 db.execute("UPDATE invocation_event SET receipt='{}' WHERE seq=1")
             with self.assertRaises(ValueError):
                 snapshot(path,sha)

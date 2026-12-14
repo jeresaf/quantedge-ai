@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -83,7 +84,7 @@ class ProviderGuardedTests(unittest.TestCase):
             s=step(p,create(p,"nominal"),cancel=True)
             self.assertEqual(s["status"],"CANCELLED")
             self.assertEqual(s["cursor"],1)
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("UPDATE provider_event SET record='{}' WHERE seq=1")
             with self.assertRaises((ValueError,KeyError)):
                 snapshot(p,s["policy"]["sha256"])
@@ -94,12 +95,12 @@ class ProviderGuardedTests(unittest.TestCase):
             s=create(p,"nominal")
             sha=s["policy"]["sha256"]
             _,row,before=reserve(p,sha,0,s["head"])
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("""CREATE TRIGGER fail_outcome AFTER INSERT ON provider_event
                     BEGIN SELECT RAISE(ABORT,'fixture failure'); END""")
             with self.assertRaises(sqlite3.IntegrityError):
                 recover(p,sha,row["sha256"])
             self.assertEqual(snapshot(p,sha),before)
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db,db:
                 db.execute("DROP TRIGGER fail_outcome")
             self.assertEqual(recover(p,sha,row["sha256"])["failure"],"INTERRUPTED")

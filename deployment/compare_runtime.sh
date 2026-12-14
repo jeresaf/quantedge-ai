@@ -12,15 +12,30 @@ candidate="$(docker image inspect python:3.13-slim-bookworm --format '{{index .R
 [[ "$candidate" =~ @sha256:[0-9a-f]{64}$ ]]
 docker build --platform linux/amd64 -f deployment/Dockerfile -t quantedge-comparison:baseline .
 docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$candidate" -f deployment/Dockerfile.comparison -t quantedge-comparison:candidate .
-for kind in baseline candidate; do
+docker pull --platform linux/amd64 python:3.13-alpine
+alpine="$(docker image inspect python:3.13-alpine --format '{{index .RepoDigests 0}}')"
+[[ "$alpine" =~ @sha256:[0-9a-f]{64}$ ]]
+docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$alpine" -f deployment/Dockerfile.alpine-comparison -t quantedge-comparison:alpine .
+for kind in baseline candidate alpine; do
   out="$root/$kind"
   mkdir "$out"
   image="$(docker image inspect "quantedge-comparison:$kind" --format '{{.Id}}')"
   base="$baseline"
   if [[ "$kind" == candidate ]]; then base="$candidate"; fi
+  package_type=deb
+  if [[ "$kind" == alpine ]]; then
+    base="$alpine"
+    package_type=apk
+    docker run --rm --network none --entrypoint python "$image" -c 'from pathlib import Path
+for block in Path("/lib/apk/db/installed").read_text().split("\n\n"):
+    fields = {line[0]: line[2:] for line in block.splitlines() if len(line)>2 and line[1]==":"}
+    if not block.strip(): continue
+    print(fields["P"], fields["V"], fields["A"], sep="\t")' > "$out/os-packages.tsv"
+  else
   docker run --rm --network none --entrypoint dpkg-query "$image" -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' | awk -F '\t' '$4=="installed"{OFS="\t";print $1,$2,$3}' > "$out/os-packages.tsv"
+  fi
   docker run --rm --network none --entrypoint python "$image" -c 'import importlib.metadata as m,json; print(json.dumps(sorted(({"name":d.metadata["Name"],"version":d.version} for d in m.distributions()),key=lambda d:d["name"].lower())))' > "$out/python-packages.json"
-  python3 deployment/release_inventory.py --commit "$(git rev-parse HEAD)" --base "$base" --image "$image" --os-packages "$out/os-packages.tsv" --python-packages "$out/python-packages.json" --output "$out"
+  python3 deployment/release_inventory.py --commit "$(git rev-parse HEAD)" --base "$base" --image "$image" --package-type "$package_type" --os-packages "$out/os-packages.tsv" --python-packages "$out/python-packages.json" --output "$out"
   docker save "$image" -o "$root/runtime.tar"
   "$scanner" image --skip-db-update --input "$root/runtime.tar" --scanners vuln --format json --output "$out/vulnerabilities.json" --timeout 10m
   rm "$root/runtime.tar"
@@ -43,7 +58,7 @@ python3 - "$root" <<'PY'
 import json,sys
 from pathlib import Path
 root=Path(sys.argv[1])
-rows={k:json.loads((root/k/"security-decision.json").read_text()) for k in ("baseline","candidate")}
+rows={k:json.loads((root/k/"security-decision.json").read_text()) for k in ("baseline","candidate","alpine")}
 result={"classification":"COMPARATIVE_CANDIDATE_EVIDENCE_ONLY","runtimes":rows,"promotion":"BLOCKED","production_admission":False,"real_orders":0}
 (root/"comparison.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
 print(json.dumps(result,sort_keys=True))

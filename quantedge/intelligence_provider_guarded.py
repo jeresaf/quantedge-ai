@@ -14,8 +14,10 @@ from .intelligence_providers import prepare,encode,validate_response,MAX_BYTES
 from .intelligence_budget import usage,zero,DEFAULT_LIMITS
 from .intelligence_invocations import execute,FAILURES,MODES,MIN_DEADLINE,MAX_DEADLINE
 from .intelligence_portability import publish_file
+from .intelligence_consensus import notice,MAX_REQUIREMENTS
 
 CLASSIFICATION="SYNTHETIC_PROVIDER_GUARDED_LEDGER_ONLY"
+MAX_EVENTS=20+MAX_REQUIREMENTS
 
 def policy(scenario,limits,deadline_ms,mode):
     plan=rehearse(scenario)
@@ -69,6 +71,16 @@ def completion(plan,config,latest,reserved,checkpoint,seq,previous,status,raw):
           "status":status,"response":response,"guarded_sha256":updated["sha256"]}
     return updated,dict(body,sha256=digest(body))
 
+def escalation(latest,notices,seq,previous,requirement_sha256):
+    guarded=state_view(latest,notices)
+    required=guarded["next_requirement"]
+    if guarded["status"]!="BLOCKED" or required is None or required["sha256"]!=requirement_sha256:
+        raise PermissionError("unexpected escalation requirement")
+    receipt=notice(latest["consensus"],required,guarded["notice_head"])
+    body={"sequence":seq,"kind":"ESCALATION_NOTICE","previous":previous,
+          "guarded_sha256":latest["sha256"],"receipt":receipt}
+    return dict(body,sha256=digest(body))
+
 def read(db,expected_policy_sha256):
     meta=db.execute("SELECT config FROM fixture LIMIT 2").fetchall()
     if len(meta)!=1:
@@ -85,8 +97,9 @@ def read(db,expected_policy_sha256):
     checkpoint=None
     failure=None
     events=[]
-    rows=db.execute("SELECT seq,record FROM provider_event ORDER BY seq LIMIT 21").fetchall()
-    if len(rows)>20:
+    notices=[]
+    rows=db.execute("SELECT seq,record FROM provider_event ORDER BY seq LIMIT ?",(MAX_EVENTS+1,)).fetchall()
+    if len(rows)>MAX_EVENTS:
         raise ValueError("excess provider events")
     for i,(seq,raw) in enumerate(rows,1):
         if seq!=i or type(raw) is not str or len(raw)>65536 or failure:
@@ -104,13 +117,19 @@ def read(db,expected_policy_sha256):
             pending=None
             if status!="SUCCEEDED":
                 failure=status
+        elif item["kind"]=="ESCALATION_NOTICE" and pending is None:
+            try:
+                row=escalation(latest,notices,i,previous,item["receipt"]["requirement_sha256"])
+            except PermissionError as exc:
+                raise ValueError("invalid persisted escalation") from exc
+            notices.append(row["receipt"])
         else:
             raise ValueError("invalid invocation ordering")
         if canonical(row)!=raw:
             raise ValueError("provider evidence mismatch")
         previous=row["sha256"]
         events.append(row)
-    guarded=state_view(latest,[])
+    guarded=state_view(latest,notices)
     status="PROVIDER_FAILED" if failure else "STARTED" if pending else guarded["status"]
     body={"classification":CLASSIFICATION,"policy":config,"cursor":guarded["cursor"],
           "status":status,"guarded":guarded,"events":events,"pending":pending,
@@ -184,17 +203,38 @@ def advance(path,policy_sha256,cursor,head,*,cancel=False):
 def recover(path,policy_sha256,reservation_sha256):
     return finish(path,policy_sha256,reservation_sha256,"INTERRUPTED")
 
+def record_notice(path,policy_sha256,cursor,head,requirement_sha256):
+    """Record a local notice only; cannot verify a reviewer or clear a block."""
+    with closing(connect(path)) as db,db:
+        db.execute("BEGIN IMMEDIATE")
+        _,before=read(db,policy_sha256)
+        check_expectation(before,cursor,head)
+        if before["status"]!="BLOCKED":
+            raise PermissionError("no blocked decision to escalate")
+        guarded=before["guarded"]
+        row=escalation(guarded["latest"],guarded["notices"],len(before["events"])+1,
+                       before["provider_event_head"],requirement_sha256)
+        db.execute("INSERT INTO provider_event VALUES(?,?)",(row["sequence"],canonical(row)))
+        after=read(db,policy_sha256)[1]
+        if (after["status"]!="BLOCKED" or after["charged"]!=before["charged"] or
+            after["guarded"]["outstanding_reviews"]!=guarded["outstanding_reviews"] or
+            after["guarded"]["latest"]!=guarded["latest"]):
+            raise ValueError("escalation changed protected state")
+        return after
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="action",required=True)
     c=sub.add_parser("create")
     c.add_argument("database",type=Path);c.add_argument("--scenario",choices=SCENARIOS,default="nominal")
     c.add_argument("--max-attempts",type=int,default=10)
-    for action in ("show","advance","cancel","recover"):
+    for action in ("show","advance","cancel","recover","record-notice"):
         a=sub.add_parser(action);a.add_argument("database",type=Path)
         a.add_argument("--policy-sha256",required=True)
-        if action in ("advance","cancel"):
+        if action in ("advance","cancel","record-notice"):
             a.add_argument("--cursor",type=int,required=True);a.add_argument("--head",required=True)
+        if action=="record-notice":
+            a.add_argument("--requirement",required=True)
         if action=="recover":
             a.add_argument("--reservation-sha256",required=True)
     a=p.parse_args()
@@ -202,6 +242,8 @@ def main():
         result=create(a.database,a.scenario,{**DEFAULT_LIMITS,"attempts":a.max_attempts})
     elif a.action=="show":
         result=snapshot(a.database,a.policy_sha256)
+    elif a.action=="record-notice":
+        result=record_notice(a.database,a.policy_sha256,a.cursor,a.head,a.requirement)
     elif a.action=="recover":
         result=recover(a.database,a.policy_sha256,a.reservation_sha256)
     else:

@@ -5,6 +5,18 @@ import os
 import shutil
 from pathlib import Path
 
+TK_EXTENSION="/usr/local/lib/python3.13/lib-dynload/_tkinter.cpython-313-x86_64-linux-musl.so"
+
+def prune_unavailable_tk(root):
+    """Omit only the known headless-incompatible native extension."""
+    path=root/TK_EXTENSION.lstrip("/")
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("expected exact Tk extension in source assembly")
+    with path.open("rb") as f:
+        if f.read(4)!=b"\x7fELF":
+            raise ValueError("unexpected Tk extension format")
+    path.unlink()
+
 def assemble(root):
     def copy(src):
         p=Path(src)
@@ -23,6 +35,7 @@ def assemble(root):
     for src in ("/usr/share/ca-certificates","/usr/share/zoneinfo"):
         if Path(src).exists():
             copy(src)
+    prune_unavailable_tk(root)
     for src in ("tmp","state","bin","dev","proc","sys"):
         (root/src).mkdir(parents=True,exist_ok=True)
     (root/"tmp").chmod(0o1777)

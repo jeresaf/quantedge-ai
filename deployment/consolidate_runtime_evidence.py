@@ -17,6 +17,7 @@ PATHS={
     "scan":"scratch/scan-review.json",
     "components":"scratch/component-review.json",
     "native":"scratch/native-review.json",
+    "headless":"scratch/headless-review.json",
     "integrity":"scratch/integrity-review.json",
     "deterministic":"scratch/deterministic/result.json",
     "workload":"scratch/workload/review.json",
@@ -48,17 +49,19 @@ def assess(rows,commit):
     require(rows["scratch"]["source_image_id"]==alpine,"scratch lineage mismatch")
     require(rows["integrity"]["first_image_id"]==scratch and rows["integrity"]["source_image_id"]==alpine,"integrity lineage mismatch")
     require(rows["deterministic"]["source_image_id"]==alpine,"deterministic lineage mismatch")
-    for key in ("workload","custody","components","native"):
+    for key in ("workload","custody","components","native","headless"):
         require(rows[key]["image_id"]==scratch and rows[key]["source_commit"]==commit,"scratch identity mismatch: "+key)
     for key in ("migration","fencing","races"):
         require(rows[key]["baseline_image_id"]==base and rows[key]["scratch_image_id"]==scratch
                 and rows[key]["source_commit"]==commit,"migration identity mismatch: "+key)
     require(rows["components"]["source_image_id"]==alpine and rows["components"]["security_gate"]=="BLOCKED", "component lineage or security decision mismatch")
     require(rows["native"]["source_image_id"]==alpine and rows["native"]["security_gate"]=="BLOCKED", "native lineage or security decision mismatch")
+    require(rows["headless"]["source_image_id"]==alpine and rows["headless"]["security_gate"]=="BLOCKED", "headless lineage or security decision mismatch")
     require(rows["combined"]["security_gate"]=="BLOCKED","independent security approval required")
     require(rows["scratch"]["source_blockers_inherited"] is True and rows["scan"]["source_blockers_inherited"] is True,
             "source blockers not retained")
     checks={
+        "headless_dependency_candidates":rows["headless"]["status"]=="PASS",
         "signed_service":rows["scratch"]["experiment_status"]=="SIGNED_SERVICE_AND_REGRESSION_PASSED_SECURITY_UNVERIFIED",
         "filesystem_integrity":rows["integrity"]["status"]=="FILESYSTEM_COMPARISON_PASSED",
         "same_source_determinism":rows["deterministic"]["status"]=="PAYLOAD_REPRODUCIBLE",

@@ -18,6 +18,7 @@ def fixture():
     return {"baseline":base,"bookworm":dict(base),"alpine":alpine,"combined":combined,
             "remediation":{**alpine,"verified_fixes":0},"applicability":{**alpine,"verified_not_affected":0},
             "inherited":dict(combined),"scratch":scratch,
+            "headless":{**work,"source_image_id":ALPINE,"security_gate":"BLOCKED"},
             "native":{**work,"source_image_id":ALPINE,"security_gate":"BLOCKED","native_count":1,"missing_name_matches":[],"missing_interpreters":[]},
             "components":{**work,"source_image_id":ALPINE,"security_gate":"BLOCKED","files_accounted":1,"unattributed_native_count":1},
             "scan":{"source_blockers_inherited":True,"grype_matches":9,"coverage":"UNVERIFIED"},

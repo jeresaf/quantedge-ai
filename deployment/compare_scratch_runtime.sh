@@ -96,3 +96,4 @@ sudo chown -R "$(id -u):$(id -g)" "$fixture/state"
 PYTHONPATH=. python3 deployment/signed_smoke.py verify "$fixture/state" "$fixture/policy.json" > "$out/signed-verification.json"
 status SIGNED_SERVICE_AND_REGRESSION_PASSED_SECURITY_UNVERIFIED
 bash deployment/check_deterministic_scratch.sh "$parent" "$image" "$out"
+bash deployment/check_scratch_workload.sh "$image" "$out"

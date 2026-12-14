@@ -92,13 +92,23 @@ def saved_image_inventory(filename, expected_id, *, platform_id=None, expected_d
             p=PurePosixPath(name)
             if p.is_absolute() or ".." in p.parts:
                 raise ValueError("unsafe saved image member")
-            with outer.extractfile(name) as stream:
+            try:
+                member=outer.getmember(name)
+            except KeyError as exc:
+                raise ValueError("missing saved image member: "+name) from exc
+            if not member.isfile():
+                raise ValueError("saved image member is not a regular file: "+name)
+            with outer.extractfile(member) as stream:
                 return stream.read()
         manifest=json.loads(read("manifest.json"))
         if len(manifest)!=1:
             raise ValueError("expected a single saved image")
         entry=manifest[0]
         config_raw=read(entry["Config"])
+        print(json.dumps({"classification":"SAVED_IMAGE_IDENTITY_DIAGNOSTIC",
+                          "inspected_id":expected_id,"platform_id":platform_id,
+                          "saved_config_digest":digest(config_raw),
+                          "saved_index_present":"index.json" in outer.getnames()},sort_keys=True))
         if digest(config_raw)!=expected_id and digest(config_raw)!=platform_id:
             verify_oci_binding(read,expected_id,config_raw,entry["Layers"],platform_id)
         config=json.loads(config_raw)

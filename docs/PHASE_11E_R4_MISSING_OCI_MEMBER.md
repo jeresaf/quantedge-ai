@@ -1,0 +1,3 @@
+# Phase 11E-R4.1: reject incomplete OCI identity evidence
+
+On cad68bf, six workflow runs failed because the legacy negative archive fixture lacks index.json. The invalid identity was rejected, but the archive reader leaked a KeyError instead of the validation interface's ValueError. Require regular archive members, normalize missing members to ValueError, and retain the exact missing-index regression expectation. Emit inspected/platform/config identities and index availability before binding. This is diagnostic evidence only; no digest mismatch or missing descriptor is accepted. Actual hosted image qualification is still required.

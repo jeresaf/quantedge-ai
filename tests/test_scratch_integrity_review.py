@@ -56,7 +56,7 @@ class ScratchIntegrityTests(unittest.TestCase):
                 add(tar,"config.json",config)
                 add(tar,"layer.tar",raw)
             self.assertEqual(saved_image_inventory(archive,ident)["/x"]["sha256"],hashlib.sha256(b"fixture").hexdigest())
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError,"missing saved image member: index.json"):
                 saved_image_inventory(archive,"sha256:"+"0"*64)
 
     def test_oci_manifest_and_index_binding(self):

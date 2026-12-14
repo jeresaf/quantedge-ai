@@ -10,7 +10,9 @@ def assess(data):
         def row(name):
             return data[direction+"-"+name]
         p=row("pending-source")
-        if p!=row("pending-target") or p["reserved"]!=7 or p["started"]!=0:
+        if (p!=row("pending-target") or p["reserved"]!=0 or p["started"]!=0
+                or p["unallocated"]!=7 or p["status"]!="QUEUED"
+                or not re.fullmatch(r"[0-9a-f]{64}",p["state_sha256"])):
             raise ValueError("pending state mismatch: "+direction)
         if p["production_admission"] is not False or p["real_orders"]!=0:
             raise ValueError("invalid pending restrictions")

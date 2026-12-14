@@ -25,6 +25,8 @@ jobs:
         run: bash deployment/fetch_secondary_scanners.sh "$RUNNER_TEMP/secondary-bin"
       - name: Compare candidate against locked baseline
         run: bash deployment/compare_runtime.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/trivy-bin/trivy" "$RUNNER_TEMP/secondary-bin"
+      - name: Assess experimental shell-reduced candidate
+        run: bash deployment/compare_reduced_runtime.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/trivy-bin/trivy" "$RUNNER_TEMP/secondary-bin"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -32,4 +34,5 @@ jobs:
           path: |
             ${{ runner.temp }}/comparison-evidence/
             !${{ runner.temp }}/comparison-evidence/runtime.tar
+            !${{ runner.temp }}/comparison-evidence/reduced/runtime.tar
           if-no-files-found: error

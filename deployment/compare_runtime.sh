@@ -3,6 +3,7 @@
 set -euo pipefail
 root="${1:?fresh evidence root required}"
 scanner="${2:?verified scanner path required}"
+secondary="${3:?verified secondary scanner directory required}"
 mkdir "$root"
 root="$(realpath "$root")"
 baseline="$(awk '$1=="FROM"{print $2}' deployment/Dockerfile)"
@@ -38,6 +39,9 @@ for block in Path("/lib/apk/db/installed").read_text().split("\n\n"):
   python3 deployment/release_inventory.py --commit "$(git rev-parse HEAD)" --base "$base" --image "$image" --package-type "$package_type" --os-packages "$out/os-packages.tsv" --python-packages "$out/python-packages.json" --output "$out"
   docker save "$image" -o "$root/runtime.tar"
   "$scanner" image --skip-db-update --input "$root/runtime.tar" --scanners vuln --format json --output "$out/vulnerabilities.json" --timeout 10m 2>&1 | tee "$out/scanner.log"
+  if [[ "$kind" == alpine ]]; then
+    bash deployment/secondary_runtime_scan.sh "$secondary" "$root/runtime.tar" "$out"
+  fi
   rm "$root/runtime.tar"
   python3 deployment/vulnerability_gate.py "$out"
   python3 deployment/comparison_coverage.py "$out"
@@ -80,7 +84,7 @@ from pathlib import Path
 root=Path(sys.argv[1])
 rows={k:json.loads((root/k/"security-decision.json").read_text()) for k in ("baseline","candidate","alpine")}
 coverage={k:json.loads((root/k/"coverage.json").read_text()) for k in rows}
-result={"alpine_version_review":json.loads((root/"alpine"/"version-review.json").read_text()),"alpine_secdb":json.loads((root/"alpine"/"secdb-review.json").read_text()),"coverage":coverage,"classification":"COMPARATIVE_CANDIDATE_EVIDENCE_ONLY","runtimes":rows,"promotion":"BLOCKED","production_admission":False,"real_orders":0}
+result={"secondary_scan":json.loads((root/"alpine"/"secondary-review.json").read_text()),"alpine_version_review":json.loads((root/"alpine"/"version-review.json").read_text()),"alpine_secdb":json.loads((root/"alpine"/"secdb-review.json").read_text()),"coverage":coverage,"classification":"COMPARATIVE_CANDIDATE_EVIDENCE_ONLY","runtimes":rows,"promotion":"BLOCKED","production_admission":False,"real_orders":0}
 (root/"comparison.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
 print(json.dumps(result,sort_keys=True))
 PY

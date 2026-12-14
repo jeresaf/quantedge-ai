@@ -21,8 +21,10 @@ jobs:
           echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
           "$RUNNER_TEMP/trivy-bin/trivy" image --download-db-only
+      - name: Fetch pinned independent scanners
+        run: bash deployment/fetch_secondary_scanners.sh "$RUNNER_TEMP/secondary-bin"
       - name: Compare candidate against locked baseline
-        run: bash deployment/compare_runtime.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/trivy-bin/trivy"
+        run: bash deployment/compare_runtime.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/trivy-bin/trivy" "$RUNNER_TEMP/secondary-bin"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

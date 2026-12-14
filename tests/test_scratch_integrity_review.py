@@ -83,3 +83,40 @@ class ScratchIntegrityTests(unittest.TestCase):
         blobs["layer.tar"]=b"wrong"
         with self.assertRaises(ValueError):
             verify_oci_binding(read,index["digest"],config,["layer.tar"])
+
+    def test_saved_oci_archive_end_to_end(self):
+        def add(tar,name,data):
+            info=tarfile.TarInfo(name)
+            info.size=len(data)
+            tar.addfile(info,io.BytesIO(data))
+        blobs={}
+        def descriptor(raw,kind):
+            d="sha256:"+hashlib.sha256(raw).hexdigest()
+            blobs["blobs/sha256/"+d[7:]]=raw
+            return {"digest":d,"size":len(raw),"mediaType":kind}
+        layer=io.BytesIO()
+        with tarfile.open(fileobj=layer,mode="w") as tar:
+            add(tar,"x",b"fixture")
+        raw=layer.getvalue()
+        layer_desc=descriptor(raw,"application/vnd.oci.image.layer.v1.tar")
+        diff=layer_desc["digest"]
+        config=descriptor(json.dumps({"rootfs":{"diff_ids":[diff]}}).encode(),
+                          "application/vnd.oci.image.config.v1+json")
+        manifest=descriptor(json.dumps({"config":config,"layers":[layer_desc]}).encode(),
+                            "application/vnd.oci.image.manifest.v1+json")
+        index=descriptor(json.dumps({"manifests":[manifest]}).encode(),
+                         "application/vnd.oci.image.index.v1+json")
+        path=lambda d:"blobs/sha256/"+d["digest"][7:]
+        with tempfile.TemporaryDirectory() as temp:
+            archive=Path(temp)/"image.tar"
+            with tarfile.open(archive,"w") as tar:
+                for name,data in blobs.items():
+                    add(tar,name,data)
+                add(tar,"index.json",json.dumps({"manifests":[index]}).encode())
+                add(tar,"manifest.json",json.dumps([{"Config":path(config),"Layers":[path(layer_desc)]}]).encode())
+            rows=saved_image_inventory(archive,index["digest"],platform_id=manifest["digest"],expected_diff_ids=[diff])
+            self.assertEqual(rows["/x"]["sha256"],hashlib.sha256(b"fixture").hexdigest())
+            with self.assertRaises(ValueError):
+                saved_image_inventory(archive,index["digest"],expected_diff_ids=["sha256:"+"0"*64])
+            with self.assertRaises(ValueError):
+                saved_image_inventory(archive,"sha256:"+"0"*64)

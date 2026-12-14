@@ -107,11 +107,11 @@ def saved_image_inventory(filename, expected_id, *, platform_id=None, expected_d
             raise ValueError("saved image diff IDs differ from inspected rootfs")
         if not diffs or len(diffs)!=len(entry["Layers"]):
             raise ValueError("saved image layer count mismatch")
-        for name,digest in zip(entry["Layers"],diffs):
+        for name,expected_layer_digest in zip(entry["Layers"],diffs):
             raw=read(name)
             if raw.startswith(b"\x1f\x8b"):
                 raw=gzip.decompress(raw)
-            if "sha256:"+hashlib.sha256(raw).hexdigest()!=digest:
+            if digest(raw)!=expected_layer_digest:
                 raise ValueError("saved image layer digest mismatch")
             for path,row in inventory(fileobj=io.BytesIO(raw)).items():
                 if PurePosixPath(path).name.startswith(".wh."):

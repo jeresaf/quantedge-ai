@@ -30,9 +30,14 @@ jobs:
           bash deployment/build_custody_tools.sh "$RUNNER_TEMP/custody-tools"
           echo "$RUNNER_TEMP/custody-tools" >> "$GITHUB_PATH"
       - name: Exercise the same operator acceptance command
-        run: bash deployment/local_acceptance.sh "$RUNNER_TEMP/acceptance"
+        run: bash deployment/intelligence_acceptance.sh "$RUNNER_TEMP/acceptance"
       - name: Verify final evidence manifest
-        run: cd "$RUNNER_TEMP/acceptance" && sha256sum --check SHA256SUMS
+        run: |
+          cd "$RUNNER_TEMP/acceptance"
+          sha256sum --check SHA256SUMS
+          sha256sum --check INTELLIGENCE_SHA256SUMS
+          (cd intelligence-functional && sha256sum --check SHA256SUMS)
+          (cd intelligence-performance && sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -42,6 +47,9 @@ jobs:
             ${{ runner.temp }}/acceptance/*.txt
             ${{ runner.temp }}/acceptance/*.log
             ${{ runner.temp }}/acceptance/SHA256SUMS
+            ${{ runner.temp }}/acceptance/INTELLIGENCE_SHA256SUMS
+            ${{ runner.temp }}/acceptance/intelligence-functional/
+            ${{ runner.temp }}/acceptance/intelligence-performance/
             ${{ runner.temp }}/wheel-evidence/
           if-no-files-found: error
           retention-days: 30

@@ -1,0 +1,3 @@
+# Phase 11E-R4: same-source scratch integrity
+
+The previous signed scratch qualification passed on 833a9c4 (hosted run 49228059353). This experiment performs a cache-disabled reassembly from the same source image and compares independent Docker filesystem exports, without extracting untrusted archives to disk. File bytes, symlink targets, path set, modes and numeric ownership are checked across assemblies; copied file content is matched to the source export. Runtime-injected Docker paths are excluded explicitly. This does not qualify independent upstream builds, image digests, mtime, xattrs, hardlink topology or package vulnerability coverage. Source blockers remain inherited. No release or research authorization is granted.

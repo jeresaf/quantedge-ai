@@ -1,0 +1,9 @@
+# Phase 12E.1 — offline model-provider protocol
+
+Baseline d9bd108370cb80e9cbfc4db5a728fcc89c67a7d3 passed all 20 visible hosted workflows. This batch introduces a byte-oriented Provider protocol and one built-in deterministic fixture-mock-v1 implementation. The public rehearsal entry point selects only the exact built-in name; no arbitrary provider objects, plugins, credentials, prompts, URLs or network clients are accepted.
+
+A request is derived from a verified recorded specialist role (including the monitor), bound to checkpoint, task, action, route receipt and parent output identities. The mock returns the finite fixture product from the capability reference. Response validation checks canonical bounded bytes, exact request/response identity, fingerprints, zero external usage, capability values and agreement with the existing specialist reference. This is replay of already recorded fixture products, not independent reasoning, model inference, a new route or evidence of real provider compatibility. Critic provider requests are not implemented. The guarded supervisor is unchanged.
+
+    python -m quantedge.intelligence_providers /tmp/qe-fixture-export.json --sha256 <exported-digest> --role SUPERVISOR
+
+Six regression methods cover all 26 non-skipped roles across four complete reference routes, cancelled monitors at ten positions, unavailable/skipped roles, disabled provider selection, substituted requests/replayed responses, rehashed unauthorized outputs and invalid usage/envelope bounds. Hosted qualification pending; local testing deferred. No external API or local inference engine connected, no actual model token measurement, spending, financial evaluation, holdout access, orders, admission or promotion. Further response parsing hardening, invocation limits, accounting, persisted evidence and guarded integration remain separate phases.

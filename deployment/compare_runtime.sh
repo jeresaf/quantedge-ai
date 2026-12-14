@@ -42,7 +42,13 @@ for block in Path("/lib/apk/db/installed").read_text().split("\n\n"):
   python3 deployment/vulnerability_gate.py "$out"
   python3 deployment/comparison_coverage.py "$out"
   if [[ "$kind" == alpine ]]; then
-    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1024m --cpus 1 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777 --user 10001:10001 -v "$(pwd)/tests:/app/tests:ro" -v "$(pwd)/deployment:/app/deployment:ro" --entrypoint python "$image" -m unittest discover -s tests -v > "$out/regression.log" 2>&1 || { cat "$out/regression.log"; exit 1; }
+    # Run the complete portable suite, retaining the Debian-only module on host CI.
+    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1024m --cpus 1 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777 --user 10001:10001 \
+      -v "$(pwd)/tests:/app/tests:ro" -v "$(pwd)/deployment:/app/deployment:ro" \
+      -v "$(pwd)/.github:/app/.github:ro" -v "$(pwd)/docs:/app/docs:ro" \
+      -v "$(pwd)/evidence:/app/evidence:ro" -v "$(pwd)/examples:/app/examples:ro" \
+      --entrypoint python "$image" /app/deployment/alpine_regression.py > "$out/regression.log" 2>&1 || { cat "$out/regression.log"; exit 1; }
+    cat "$out/regression.log"
   fi
   fixture="$(mktemp -d)"
   chmod 755 "$fixture"

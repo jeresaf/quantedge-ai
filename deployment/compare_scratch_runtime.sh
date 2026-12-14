@@ -41,6 +41,7 @@ cmp "$root/alpine/apk-installed.txt" "$out/source-apk-installed.txt"
 python3 deployment/scratch_ownership_review.py "$out"
 docker run "${args[@]}" -v "$(pwd)/deployment:/review:ro" --entrypoint /usr/local/bin/python "$image" /review/scratch_file_inventory.py > "$out/file-inventory.json"
 PYTHONPATH=. python3 deployment/scratch_component_review.py "$out" "$image" "$(git rev-parse HEAD)"
+python3 deployment/scratch_native_review.py "$out" "$image" "$(git rev-parse HEAD)"
 bash deployment/check_scratch_rebuild.sh "$parent" "$image" "$out"
 # Missing installed-package metadata is not a clean security result.
 fixture=""

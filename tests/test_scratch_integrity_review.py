@@ -5,7 +5,7 @@ import json
 import tarfile
 import tempfile
 from pathlib import Path
-from deployment.scratch_integrity_review import assess, saved_image_inventory
+from deployment.scratch_integrity_review import assess, saved_image_inventory, verify_oci_binding
 
 class ScratchIntegrityTests(unittest.TestCase):
     def test_same_source(self):
@@ -58,3 +58,28 @@ class ScratchIntegrityTests(unittest.TestCase):
             self.assertEqual(saved_image_inventory(archive,ident)["/x"]["sha256"],hashlib.sha256(b"fixture").hexdigest())
             with self.assertRaises(ValueError):
                 saved_image_inventory(archive,"sha256:"+"0"*64)
+
+    def test_oci_manifest_and_index_binding(self):
+        blobs={}
+        def make(data,kind):
+            d="sha256:"+hashlib.sha256(data).hexdigest()
+            blobs["blobs/sha256/"+d[7:]]=data
+            return {"digest":d,"size":len(data),"mediaType":kind}
+        def obj(data,kind):
+            return make(json.dumps(data).encode(),kind)
+        config=b'{"rootfs":{}}'
+        cfg=make(config,"application/vnd.oci.image.config.v1+json")
+        layer=make(b"layer","application/vnd.oci.image.layer.v1.tar")
+        blobs["layer.tar"]=b"layer"
+        manifest=obj({"config":cfg,"layers":[layer]},"application/vnd.oci.image.manifest.v1+json")
+        index=obj({"manifests":[manifest]},"application/vnd.oci.image.index.v1+json")
+        blobs["index.json"]=json.dumps({"manifests":[index]}).encode()
+        read=blobs.__getitem__
+        self.assertEqual(verify_oci_binding(read,index["digest"],config,["layer.tar"]),
+                         [index["digest"],manifest["digest"]])
+        self.assertEqual(verify_oci_binding(read,"sha256:"+"0"*64,config,["layer.tar"],manifest["digest"])[-1],manifest["digest"])
+        with self.assertRaises(ValueError):
+            verify_oci_binding(read,"sha256:"+"0"*64,config,["layer.tar"])
+        blobs["layer.tar"]=b"wrong"
+        with self.assertRaises(ValueError):
+            verify_oci_binding(read,index["digest"],config,["layer.tar"])

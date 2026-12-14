@@ -4,11 +4,8 @@ root="${1:?fresh output directory}" trivy="${2:?verified Trivy}" bin="${3:?verif
 mkdir "$root"; root="$(realpath "$root")"
 commit="$(git rev-parse HEAD)"
 old="python@sha256:b47659d21a60135f52f162f9a9234784dcef99bdbaf6cd57c8486bfd0eddb29d"
-tag="python:3.14.11-alpine3.25"
+new="python@sha256:fc403c2c50f4565c87acd31ec1c134cd3bbd7819a35f3018307515d7ed1f6c86"
 docker pull --platform linux/amd64 "$old"
-docker pull --platform linux/amd64 "$tag"
-new="$(docker image inspect "$tag" --format '{{index .RepoDigests 0}}')"
-[[ "$new" =~ ^(python|docker.io/library/python)@sha256:[0-9a-f]{64}$ ]]
 docker pull --platform linux/amd64 "$new"
 printf '%s\n' "$new" > "$root/candidate-resolved-base.txt"
 tmp="$(mktemp -d)"
@@ -32,6 +29,7 @@ for series in 313 314; do
   base="$old"; if [[ "$series" == 314 ]]; then base="$new"; fi
   docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$base" -f deployment/Dockerfile.alpine-comparison -t "quantedge-python-series:$series" . > "$out/build.log" 2>&1 || { cat "$out/build.log"; exit 1; }
   image="$(docker image inspect "quantedge-python-series:$series" --format '{{.Id}}')"
+  docker image inspect --platform linux/amd64 "$base" "$image" > "$out/platform-lineage.json"
   docker run "${args[@]}" --entrypoint python "$image" -c 'import json,sys,sqlite3,ssl; from pathlib import Path; print(json.dumps({"python":sys.version.split()[0],"sqlite":sqlite3.sqlite_version,"openssl":ssl.OPENSSL_VERSION,"alpine":Path("/etc/alpine-release").read_text().strip()}))' > "$out/runtime.json"
   docker run "${args[@]}" --entrypoint python "$image" -c 'from pathlib import Path
 for block in Path("/lib/apk/db/installed").read_text().split("\n\n"):

@@ -1,0 +1,39 @@
+name: Phase 13D mutual TLS reservation boundary
+on:
+  push:
+    branches: ['codex/phase-13d-d1-d3-runtime-evidence']
+    paths: ['deployment/d13_mtls_reservation.py','deployment/d13_mtls_qualification.py','tests/test_d13_mtls_reservation.py','.github/workflows/phase13d-mtls.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Focused TLS boundary regressions
+        run: |
+          umask 077
+          mkdir "$RUNNER_TEMP/d13-mtls"
+          set -o pipefail
+          python -m unittest discover -s tests -p test_d13_mtls_reservation.py -v 2>&1 | tee "$RUNNER_TEMP/d13-mtls/tests.log"
+      - name: Real TLS handshakes and rotation against one fixture ledger
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/d13-mtls"
+          openssl version > "$out/openssl-version.txt"
+          python -m deployment.d13_mtls_qualification --output "$out/qualification.json" 2>&1 | tee "$out/qualification.log"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: d13-mtls-evidence
+          path: ${{ runner.temp }}/d13-mtls/
+          if-no-files-found: error

@@ -1,0 +1,43 @@
+name: Phase 14 fair scheduling and verified agent memory
+on:
+  push:
+    branches: ['codex/phase-14-agent-orchestration']
+    paths: ['quantedge/agent_queue.py','quantedge/agent_memory.py','tests/test_agent_scheduling_memory.py','.github/workflows/phase14-scheduling-memory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Concurrent claims and memory verification
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/phase14-memory"
+          mkdir "$out"
+          python -m unittest discover -s tests -p test_agent_scheduling_memory.py -v 2>&1 | tee "$out/tests.log"
+          db="$RUNNER_TEMP/phase14-memory.db"
+          python -m quantedge.agent_queue create "$db" >/dev/null
+          python -m quantedge.agent_queue submit "$db" nominal --scenario nominal >/dev/null
+          python -m quantedge.agent_queue submit "$db" veto --scenario data_gap >/dev/null
+          python -m quantedge.agent_queue parallel "$db" --workers 2 --limit 20 > "$out/scheduler.json"
+          python -m quantedge.agent_memory refresh "$db" > "$out/refresh.json"
+          python -m quantedge.agent_memory query "$db" > "$out/memory.json"
+          python -m quantedge.agent_memory query "$db" > "$out/reopened.json"
+          cmp "$out/memory.json" "$out/reopened.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["count"]==13 and r["external_calls"]==0 and r["promotion"]=="BLOCKED"' "$out/memory.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase14-scheduling-memory-evidence
+          path: ${{ runner.temp }}/phase14-memory/
+          if-no-files-found: error

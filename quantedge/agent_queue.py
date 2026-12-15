@@ -4,6 +4,7 @@ One trusted local SQLite queue, bounded fixed tasks, no provider network,
 market data, economic evaluation, trading, or admission.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import hashlib
 import json
@@ -22,6 +23,7 @@ from .intelligence_invocations import execute,MODES,FAILURES
 
 CLASS="PHASE14_OFFLINE_TASK_QUEUE_ONLY"
 CAPACITY=32
+MAX_ACTIVE=4
 TERMINAL=("COMPLETE","VETOED","FAILED","CANCELLED","INTERRUPTED")
 POLICY={"classification":CLASS,"capacity":CAPACITY,"max_steps_per_task":10,
         "automatic_retry":False,"automatic_fallback":False,"external_calls":0,
@@ -159,19 +161,41 @@ def append(db,task,row):
     db.execute("INSERT INTO queue_event VALUES(?,?,?)",(task,row["seq"],canonical(row)))
     return read_task(db,task)[1]
 
+def states(db):
+    return [read_task(db,t)[1] for (t,) in db.execute("SELECT task FROM queue_task ORDER BY task")]
+
+def claim_locked(db,spec,s):
+    task=s["task"]
+    _,event,_=context(spec,s["cursor"]);n=s["events"]+1
+    if event["status"]=="NOT_ROUTED":
+        row=receipt(s["head"],n,"SKIP",role=event["role"],step=s["cursor"]+1,route_sha256=event["sha256"])
+        return {"state":append(db,task,row),"token":None,"configuration":None}
+    token=secrets.token_hex(32);cfg=configuration(spec,s["cursor"])
+    row=receipt(s["head"],n,"CLAIM",role=event["role"],step=s["cursor"]+1,
+                token_sha256=hashlib.sha256(token.encode()).hexdigest(),request_sha256=cfg["request"]["sha256"])
+    return {"state":append(db,task,row),"token":token,"configuration":cfg}
+
 def claim(path,task,expected_head):
     with closing(connect(path)) as db,db:
         db.execute("BEGIN IMMEDIATE");check(db);spec,s=read_task(db,task)
         if s["status"]!="QUEUED" or s["head"]!=expected_head:
             raise PermissionError("task not claimable or stale head")
-        _,event,_=context(spec,s["cursor"]);n=s["events"]+1
-        if event["status"]=="NOT_ROUTED":
-            row=receipt(s["head"],n,"SKIP",role=event["role"],step=s["cursor"]+1,route_sha256=event["sha256"])
-            return {"state":append(db,task,row),"token":None,"configuration":None}
-        token=secrets.token_hex(32);cfg=configuration(spec,s["cursor"])
-        row=receipt(s["head"],n,"CLAIM",role=event["role"],step=s["cursor"]+1,
-                    token_sha256=hashlib.sha256(token.encode()).hexdigest(),request_sha256=cfg["request"]["sha256"])
-        return {"state":append(db,task,row),"token":token,"configuration":cfg}
+        if sum(t["status"]=="RUNNING" for t in states(db))>=MAX_ACTIVE:
+            raise PermissionError("shared active claim limit")
+        return claim_locked(db,spec,s)
+
+def claim_next(path):
+    # Select and reserve under one transaction. Cursor is persisted, not an
+    # in-memory scheduling pointer; lexical tie-break is deterministic.
+    with closing(connect(path)) as db,db:
+        db.execute("BEGIN IMMEDIATE");check(db);tasks=states(db)
+        if sum(t["status"]=="RUNNING" for t in tasks)>=MAX_ACTIVE:
+            return None
+        ready=[t for t in tasks if t["status"]=="QUEUED"]
+        if not ready:return None
+        s=min(ready,key=lambda t:(t["cursor"],t["task"]))
+        spec,_=read_task(db,s["task"])
+        return claim_locked(db,spec,s)
 
 def finish(path,task,expected_head,token,outcome,response=None):
     require(hex64(token),"claim token required")
@@ -201,11 +225,14 @@ def stop(path,task,expected_head,*,interrupted=False):
 def snapshot(path):
     with closing(connect(path)) as db,db:
         db.execute("BEGIN");check(db)
-        rows=[read_task(db,t)[1] for (t,) in db.execute("SELECT task FROM queue_task ORDER BY task")]
+        rows=states(db)
         return dict(POLICY,tasks=rows)
 
 def step(path,task,expected_head):
-    c=claim(path,task,expected_head)
+    return execute_claim(path,claim(path,task,expected_head))
+
+def execute_claim(path,c):
+    task=c["state"]["task"]
     if c["token"] is None:return c["state"]
     status,raw=execute(c["configuration"])
     if status=="SUCCEEDED":
@@ -230,14 +257,37 @@ def drain(path,limit=10):
         step(path,s["task"],s["head"])
     return snapshot(path)
 
+def run_parallel(path,limit=10,workers=MAX_ACTIVE):
+    """Bounded waves. No retry, automatic requeue or new admission."""
+    require(type(limit) is int and 1<=limit<=320,"bounded scheduler limit required")
+    require(type(workers) is int and 1<=workers<=MAX_ACTIVE,"bounded worker count required")
+    dispatched=0;waves=0;peak=0
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while dispatched<limit:
+            batch=[]
+            for _ in range(min(workers,limit-dispatched)):
+                c=claim_next(path)
+                if c is None:break
+                batch.append(c)
+            if not batch:break
+            waves+=1;dispatched+=len(batch)
+            peak=max(peak,sum(c["token"] is not None for c in batch))
+            futures=[pool.submit(execute_claim,path,c) for c in batch]
+            # Wait for every dispatched worker; exceptions are surfaced, not retried.
+            for f in futures:f.result()
+    return {"classification":"BOUNDED_PARALLEL_FIXTURE_SCHEDULER_ONLY",
+            "steps_dispatched":dispatched,"waves":waves,"peak_wave_claims":peak,
+            "shared_active_claim_limit":MAX_ACTIVE,"queue":snapshot(path)}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="action",required=True)
-    for name in ("create","show","submit","drain","cancel","interrupt"):
+    for name in ("create","show","submit","drain","parallel","cancel","interrupt"):
         a=sub.add_parser(name);a.add_argument("database",type=Path)
         if name=="submit":
             a.add_argument("task");a.add_argument("--scenario",choices=SCENARIOS,required=True)
-        if name=="drain":a.add_argument("--limit",type=int,default=10)
+        if name in ("drain","parallel"):a.add_argument("--limit",type=int,default=10)
+        if name=="parallel":a.add_argument("--workers",type=int,default=MAX_ACTIVE)
         if name in ("cancel","interrupt"):
             a.add_argument("task");a.add_argument("--head",required=True)
     a=p.parse_args()
@@ -245,6 +295,7 @@ def main():
     elif a.action=="show":result=snapshot(a.database)
     elif a.action=="submit":result=submit(a.database,a.task,a.scenario)
     elif a.action=="drain":result=drain(a.database,a.limit)
+    elif a.action=="parallel":result=run_parallel(a.database,a.limit,a.workers)
     else:result=stop(a.database,a.task,a.head,interrupted=a.action=="interrupt")
     print(canonical(result))
 

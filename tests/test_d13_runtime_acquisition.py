@@ -57,3 +57,21 @@ class D13AcquisitionTests(unittest.TestCase):
     def test_invalid_blocker_package_rejected(self):
         with self.assertRaises(ValueError):
             candidate_packages([], [{"package":"../busybox","version":"1.38.0-r9"}])
+
+class D13PayloadReviewTests(unittest.TestCase):
+    def test_complete_status_inventory(self):
+        from deployment.d13_package_payload_review import parse_status,STATUS
+        self.assertEqual(parse_status("x=1\t"+STATUS,["x=1"]),{"x=1":STATUS})
+        with self.assertRaises(ValueError):
+            parse_status("x=1\t"+STATUS,["x=1","y=2"])
+        with self.assertRaises(ValueError):
+            parse_status("x=1\t"+STATUS+"\nx=1\t"+STATUS,["x=1"])
+
+    def test_payload_identity_scope(self):
+        from deployment.d13_package_payload_review import compare_payloads
+        rows=[{"path":"/usr/bin/openssl","frozen_sha256":H,
+               "source_package_hints":[{"name":"openssl","version":"1"}]}]
+        for elf,status in (({"/usr/bin/openssl":H},"EXACT_APK_PAYLOAD_BYTE_MATCH"),
+            ({"/usr/bin/openssl":"b"*64},"PAYLOAD_BYTES_DIFFER"),({},"PAYLOAD_PATH_MISSING"),
+            (None,"PAYLOAD_UNAVAILABLE")):
+            self.assertEqual(compare_payloads(rows,{"openssl=1":{"elf":elf}})[0]["status"],status)

@@ -1,0 +1,47 @@
+name: Phase 13D PostgreSQL fenced monetary authority
+on:
+  push:
+    branches: ['codex/phase-13d-d1-d3-runtime-evidence']
+    paths: ['deployment/d13_postgres_authority.sql','deployment/d13_postgres_authority.py','.github/workflows/phase13d-postgres-authority.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Disposable PostgreSQL experiment
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/d13-postgres-authority"
+          mkdir "$out"
+          export QE_PG_ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          echo "::add-mask::$QE_PG_ADMIN_PASSWORD"
+          export POSTGRES_PASSWORD="$QE_PG_ADMIN_PASSWORD"
+          trap 'docker rm -f qe-d13-pg >/dev/null 2>&1 || true' EXIT
+          docker pull postgres:16
+          docker image inspect postgres:16 --format '{{json .RepoDigests}}' > "$out/experimental-image-digests.json"
+          docker run --name qe-d13-pg -d -e POSTGRES_PASSWORD -p 127.0.0.1::5432 postgres:16 >/dev/null
+          port="$(docker port qe-d13-pg 5432/tcp | cut -d: -f2)"
+          for i in $(seq 1 60); do
+            if docker exec qe-d13-pg pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          command -v psql >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y postgresql-client; }
+          python -m deployment.d13_postgres_authority --port "$port" --output "$out/qualification.json" 2>&1 | tee "$out/qualification.log"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: d13-postgres-authority-evidence
+          path: ${{ runner.temp }}/d13-postgres-authority/
+          if-no-files-found: error

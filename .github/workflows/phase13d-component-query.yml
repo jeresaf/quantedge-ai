@@ -1,0 +1,58 @@
+name: Phase 13D supplemental component vulnerability queries
+on:
+  push:
+    branches: ['codex/phase-13d-d1-d3-runtime-evidence']
+    paths: ['deployment/d13_component_query.py','tests/test_d13_component_query.py','.github/workflows/phase13d-component-query.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Focused projection regressions
+        run: python -m unittest discover -s tests -p test_d13_component_query.py -v
+      - name: Retrieve frozen and acquisition artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49542141615 --repo "${{ github.repository }}" --name comparative-runtime-evidence --dir "$RUNNER_TEMP/frozen-r5"
+          gh run download 49573096867 --repo "${{ github.repository }}" --name d13-runtime-evidence --dir "$RUNNER_TEMP/d13-payload"
+          gh run download 49579977079 --repo "${{ github.repository }}" --name d13-native-coverage-evidence --dir "$RUNNER_TEMP/d13-coverage"
+      - name: Create evidence-derived scanner query inventories
+        run: |
+          mkdir "$RUNNER_TEMP/d13-component-query"
+          python -m deployment.d13_component_query prepare "$RUNNER_TEMP/frozen-r5" "$RUNNER_TEMP/d13-payload" "$RUNNER_TEMP/d13-coverage" "$RUNNER_TEMP/d13-component-query"
+      - name: Compare all three inventories against one Grype database
+        run: |
+          set -euo pipefail
+          bash deployment/fetch_secondary_scanners.sh "$RUNNER_TEMP/scanners"
+          out="$RUNNER_TEMP/d13-component-query"
+          export GRYPE_CHECK_FOR_APP_UPDATE=false GRYPE_DB_CACHE_DIR="$RUNNER_TEMP/d13-grype-cache"
+          grype="$RUNNER_TEMP/scanners/grype"
+          "$grype" version > "$out/grype-version.txt"
+          "$grype" db update
+          "$grype" db status -o json > "$out/grype-db-status.json"
+          find "$GRYPE_DB_CACHE_DIR" -type f -name '*.db' -print0 | sort -z | xargs -0 -r sha256sum > "$out/grype-db.sha256"
+          test -s "$out/grype-db.sha256"
+          export GRYPE_DB_AUTO_UPDATE=false
+          for variant in raw payload all; do
+            "$grype" "sbom:$out/$variant.syft.json" -o json > "$out/$variant.grype.json"
+            sha256sum --check "$out/grype-db.sha256"
+          done
+          python -m deployment.d13_component_query reconcile "$out"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: d13-component-query-evidence
+          path: ${{ runner.temp }}/d13-component-query/
+          if-no-files-found: error

@@ -20,6 +20,7 @@ from .intelligence_checkpoint import connect,view,validate
 from .intelligence_portability import publish_file
 from .intelligence_providers import prepare,validate_response,MAX_BYTES
 from .intelligence_invocations import execute,MODES,FAILURES
+from .agent_profiles import routing,selected,POLICIES
 
 CLASS="PHASE14_OFFLINE_TASK_QUEUE_ONLY"
 CAPACITY=32
@@ -37,15 +38,19 @@ def require(ok,message):
 def hex64(v):
     return type(v) is str and re.fullmatch("[0-9a-f]{64}",v) is not None
 
-def task_spec(task,scenario,fault_role=None,fault_mode="normal"):
+def task_spec(task,scenario,fault_role=None,fault_mode="normal",routing_policy=None):
     require(type(task) is str and re.fullmatch("[A-Za-z0-9_-]{1,64}",task) is not None,"invalid task ID")
     require(type(scenario) is str and scenario in SCENARIOS,"unknown fixed scenario")
     require(type(fault_mode) is str and fault_mode in MODES,"unknown fixture mode")
     require((fault_role is None and fault_mode=="normal") or
             (type(fault_role) is str and fault_role in BY_NAME and fault_mode!="normal"),
             "fixed fault role and mode required")
-    return {"task":task,"scenario":scenario,"fault_role":fault_role,"fault_mode":fault_mode,
-            "policy_sha256":digest(POLICY)}
+    body={"task":task,"scenario":scenario,"fault_role":fault_role,"fault_mode":fault_mode,
+          "policy_sha256":digest(POLICY)}
+    if routing_policy is not None:
+        plan=routing(routing_policy)
+        body.update(routing_policy=plan["name"],routing_sha256=plan["sha256"])
+    return body
 
 def context(spec,cursor):
     plan=rehearse(spec["scenario"])
@@ -59,14 +64,20 @@ def configuration(spec,cursor):
     _,event,state=context(spec,cursor)
     request,_,_=prepare(state,event["role"])
     mode=spec["fault_mode"] if event["role"]==spec["fault_role"] else "normal"
-    return {"request":request,"fault_mode":mode,"deadline_ms":200 if mode=="timeout" else 3000}
+    cfg={"request":request,"fault_mode":mode,"deadline_ms":200 if mode=="timeout" else 3000}
+    if "routing_policy" in spec:
+        cfg["profile"]=selected(spec["routing_policy"],event["role"])
+    return cfg
+
+def profile_fields(spec,cfg):
+    return {"profile":cfg["profile"],"routing_sha256":spec["routing_sha256"]} if "routing_policy" in spec else {}
 
 def receipt(head,seq,kind,**values):
     body={"seq":seq,"previous":head,"kind":kind,**values}
     return dict(body,sha256=digest(body))
 
 def replay(spec,rows):
-    require(canonical(spec)==canonical(task_spec(spec["task"],spec["scenario"],spec["fault_role"],spec["fault_mode"])),
+    require(canonical(spec)==canonical(task_spec(spec["task"],spec["scenario"],spec["fault_role"],spec["fault_mode"],spec.get("routing_policy"))),
             "task specification mismatch")
     plan=rehearse(spec["scenario"])
     cursor=0;head=digest(spec);active=None;status="QUEUED";completed=[];claims=0
@@ -80,7 +91,7 @@ def replay(spec,rows):
             require(active is None and event["status"]!="NOT_ROUTED" and hex64(r.get("token_sha256")),"invalid claim")
             cfg=configuration(spec,cursor)
             expected=receipt(head,i,kind,role=role,step=cursor+1,token_sha256=r["token_sha256"],
-                             request_sha256=cfg["request"]["sha256"])
+                             request_sha256=cfg["request"]["sha256"],**profile_fields(spec,cfg))
             active=expected;claims+=1;status="RUNNING"
         elif kind=="SKIP":
             require(active is None and event["status"]=="NOT_ROUTED","invalid skipped role")
@@ -96,7 +107,7 @@ def replay(spec,rows):
                 cfg=configuration(spec,cursor)
                 require(cfg["fault_mode"]=="normal","fault fixture cannot succeed")
                 product=validate_response(state,role,cfg["request"],response.encode())
-                completed.append({"role":role,"status":event["status"],"response_sha256":product["sha256"]})
+                completed.append({"role":role,"status":event["status"],"response_sha256":product["sha256"],**profile_fields(spec,cfg)})
                 cursor+=1;status="QUEUED"
             else:
                 require(response is None,"failed step retained response")
@@ -115,8 +126,11 @@ def replay(spec,rows):
         if cursor==len(plan["events"]):
             require(active is None,"completed task has active claim")
             status="COMPLETE" if plan["outcome"]=="DESIGN_ROUTE_COMPLETE" else "VETOED"
-    return {"task":spec["task"],"scenario":spec["scenario"],"status":status,"cursor":cursor,
+    result={"task":spec["task"],"scenario":spec["scenario"],"status":status,"cursor":cursor,
             "head":head,"events":len(rows),"claims":claims,"active":active,"completed":completed}
+    if "routing_policy" in spec:
+        result.update(routing_policy=spec["routing_policy"],routing_sha256=spec["routing_sha256"])
+    return result
 
 def read_task(db,task):
     row=db.execute("SELECT spec FROM queue_task WHERE task=?",(task,)).fetchone()
@@ -148,8 +162,8 @@ def create(path):
         publish_file(p,path)
     return snapshot(path)
 
-def submit(path,task,scenario,fault_role=None,fault_mode="normal"):
-    spec=task_spec(task,scenario,fault_role,fault_mode)
+def submit(path,task,scenario,fault_role=None,fault_mode="normal",routing_policy=None):
+    spec=task_spec(task,scenario,fault_role,fault_mode,routing_policy)
     with closing(connect(path)) as db,db:
         db.execute("BEGIN IMMEDIATE");check(db)
         if db.execute("SELECT 1 FROM queue_task WHERE task=?",(task,)).fetchone() or db.execute("SELECT count(*) FROM queue_task").fetchone()[0]>=CAPACITY:
@@ -172,7 +186,7 @@ def claim_locked(db,spec,s):
         return {"state":append(db,task,row),"token":None,"configuration":None}
     token=secrets.token_hex(32);cfg=configuration(spec,s["cursor"])
     row=receipt(s["head"],n,"CLAIM",role=event["role"],step=s["cursor"]+1,
-                token_sha256=hashlib.sha256(token.encode()).hexdigest(),request_sha256=cfg["request"]["sha256"])
+                token_sha256=hashlib.sha256(token.encode()).hexdigest(),request_sha256=cfg["request"]["sha256"],**profile_fields(spec,cfg))
     return {"state":append(db,task,row),"token":token,"configuration":cfg}
 
 def claim(path,task,expected_head):
@@ -234,6 +248,14 @@ def step(path,task,expected_head):
 def execute_claim(path,c):
     task=c["state"]["task"]
     if c["token"] is None:return c["state"]
+    # Trusted worker dispatch must match the persisted claim and routing policy.
+    with closing(connect(path)) as db,db:
+        db.execute("BEGIN");check(db);spec,s=read_task(db,task)
+        if (s["status"]!="RUNNING" or s["head"]!=c["state"]["head"]
+                or not hex64(c["token"])
+                or s["active"]["token_sha256"]!=hashlib.sha256(c["token"].encode()).hexdigest()
+                or canonical(c["configuration"])!=canonical(configuration(spec,s["cursor"]))):
+            raise PermissionError("worker dispatch differs from persisted claim")
     status,raw=execute(c["configuration"])
     if status=="SUCCEEDED":
         # Validate before attempting completion. The same validation is repeated
@@ -286,6 +308,7 @@ def main():
         a=sub.add_parser(name);a.add_argument("database",type=Path)
         if name=="submit":
             a.add_argument("task");a.add_argument("--scenario",choices=SCENARIOS,required=True)
+            a.add_argument("--routing-policy",choices=POLICIES)
         if name in ("drain","parallel"):a.add_argument("--limit",type=int,default=10)
         if name=="parallel":a.add_argument("--workers",type=int,default=MAX_ACTIVE)
         if name in ("cancel","interrupt"):
@@ -293,7 +316,7 @@ def main():
     a=p.parse_args()
     if a.action=="create":result=create(a.database)
     elif a.action=="show":result=snapshot(a.database)
-    elif a.action=="submit":result=submit(a.database,a.task,a.scenario)
+    elif a.action=="submit":result=submit(a.database,a.task,a.scenario,routing_policy=a.routing_policy)
     elif a.action=="drain":result=drain(a.database,a.limit)
     elif a.action=="parallel":result=run_parallel(a.database,a.limit,a.workers)
     else:result=stop(a.database,a.task,a.head,interrupted=a.action=="interrupt")

@@ -1,0 +1,47 @@
+name: Phase 14 offline adapter routing and intelligence management
+on:
+  push:
+    branches: ['codex/phase-14-agent-orchestration']
+    paths: ['quantedge/agent_queue.py','quantedge/agent_profiles.py','quantedge/agent_management.py','quantedge/intelligence_invocations.py','tests/test_agent_routing_management.py','.github/workflows/phase14-routing-management.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Consolidated Phase 14 qualification
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/phase14-consolidated"
+          mkdir "$out"
+          python -m unittest discover -s tests -p 'test_agent_*.py' -v 2>&1 | tee "$out/tests.log"
+          db="$RUNNER_TEMP/phase14-management.db"
+          python -m quantedge.agent_queue create "$db" >/dev/null
+          printf '%s' '{"arguments":{},"operation":"policies","schema":1}' | python -m quantedge.agent_management "$db" > "$out/policies.json"
+          printf '%s' '{"arguments":{"routing_policy":"split-v1","scenario":"nominal","task":"nominal"},"operation":"submit","schema":1}' | python -m quantedge.agent_management "$db" >/dev/null
+          printf '%s' '{"arguments":{"routing_policy":"split-v1","scenario":"risk_veto","task":"veto"},"operation":"submit","schema":1}' | python -m quantedge.agent_management "$db" >/dev/null
+          printf '%s' '{"arguments":{"limit":20,"workers":2},"operation":"advance","schema":1}' | python -m quantedge.agent_management "$db" > "$out/advance.json"
+          printf '%s' '{"arguments":{},"operation":"refresh","schema":1}' | python -m quantedge.agent_management "$db" > "$out/refresh.json"
+          printf '%s' '{"arguments":{},"operation":"status","schema":1}' | python -m quantedge.agent_management "$db" > "$out/status.json"
+          head="$(python -c 'import json,sys;print(next(t["head"] for t in json.load(open(sys.argv[1]))["result"]["tasks"] if t["task"]=="veto"))' "$out/status.json")"
+          printf '{"arguments":{"head":"%s","recommendation":"DESIGN_COMPLETE_ONLY","task":"veto"},"operation":"review","schema":1}' "$head" | python -m quantedge.agent_management "$db" > "$out/veto-review.json"
+          printf '%s' '{"arguments":{},"operation":"status","schema":1}' | python -m quantedge.agent_management "$db" > "$out/final.json"
+          printf '%s' '{"arguments":{},"operation":"status","schema":1}' | python -m quantedge.agent_management "$db" > "$out/reopened.json"
+          cmp "$out/final.json" "$out/reopened.json"
+          python -c 'import json,sys;r=json.load(open(sys.argv[1]));s=r["result"];assert [t["status"] for t in s["tasks"]]==["COMPLETE","VETOED"];assert s["projections"]["memory_records"]==17;assert s["projections"]["reviews"][0]["decision"]=="STOP_DESIGN";assert r["actual_api_spend"]==0 and not r["production_admission"] and r["promotion"]=="BLOCKED"' "$out/final.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase14-consolidated-evidence
+          path: ${{ runner.temp }}/phase14-consolidated/
+          if-no-files-found: error

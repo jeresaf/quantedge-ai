@@ -143,7 +143,7 @@ def finish(path,policy_sha256,expected_head,status,response=None):
         db.execute("INSERT INTO invocation_event VALUES(?,?,?)",(2,canonical(row),response))
         return read(db,policy_sha256)[1]
 
-def worker(mode):
+def worker(mode,profile=None):
     # Only trusted built-in fixture code. No arbitrary provider or command input.
     import resource
     resource.setrlimit(resource.RLIMIT_FSIZE,(MAX_BYTES+1,MAX_BYTES+1))
@@ -160,13 +160,23 @@ def worker(mode):
         return
     elif mode!="normal":
         raise ValueError("unknown worker fixture")
-    sys.stdout.buffer.write(select_provider(PROVIDER).complete(raw))
+    if profile is None:
+        chosen=select_provider(PROVIDER)
+    else:
+        from .agent_profiles import adapter
+        chosen=adapter(profile)
+    sys.stdout.buffer.write(chosen.complete(raw))
 
 def execute(config):
     # Fixed program, no shell or dynamic provider; stdout is a bounded file.
     command=[sys.executable,"-I","-B","-c",
              "import sys;sys.path.insert(0,sys.argv[1]);from quantedge.intelligence_invocations import worker;worker(sys.argv[2])",
              str(Path(__file__).resolve().parent.parent),config["fault_mode"]]
+    if "profile" in config:
+        from .agent_profiles import PROFILES
+        if config["profile"] not in PROFILES:raise PermissionError("unknown offline adapter")
+        command[3]="import sys;sys.path.insert(0,sys.argv[1]);from quantedge.intelligence_invocations import worker;worker(sys.argv[2],sys.argv[3])"
+        command.append(config["profile"])
     with TemporaryFile() as output:
         try:
             result=subprocess.run(command,input=encode(config["request"]),stdout=output,

@@ -32,6 +32,10 @@ jobs:
           python -m quantedge.provider_adapter --qualification > "$RUNNER_TEMP/provider-readiness/adapter-qualification.json"
           python -m quantedge.provider_adapter --qualification > "$RUNNER_TEMP/provider-readiness/adapter-repeated.json"
           cmp "$RUNNER_TEMP/provider-readiness/adapter-qualification.json" "$RUNNER_TEMP/provider-readiness/adapter-repeated.json"
+          python -m quantedge.provider_credentials > "$RUNNER_TEMP/provider-readiness/credential-policy.json"
+          python -m quantedge.provider_credentials --qualification > "$RUNNER_TEMP/provider-readiness/credential-qualification.json"
+          python -m quantedge.provider_credentials --qualification > "$RUNNER_TEMP/provider-readiness/credential-repeated.json"
+          cmp "$RUNNER_TEMP/provider-readiness/credential-qualification.json" "$RUNNER_TEMP/provider-readiness/credential-repeated.json"
           cd "$RUNNER_TEMP/provider-readiness"
           sha256sum *.json revision.txt > SHA256SUMS
           sha256sum --check SHA256SUMS

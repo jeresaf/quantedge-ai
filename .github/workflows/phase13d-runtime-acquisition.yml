@@ -1,0 +1,35 @@
+name: Phase 13D upstream runtime evidence acquisition
+on:
+  push:
+    branches: ['codex/phase-13d-d1-d3-runtime-evidence']
+    paths: ['deployment/d13_runtime_acquisition.py', 'deployment/d13_acquire_runtime.sh', 'tests/test_d13_runtime_acquisition.py', '.github/workflows/phase13d-runtime-acquisition.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Focused acquisition regressions
+        run: python -m unittest discover -s tests -p test_d13_runtime_acquisition.py -v
+      - name: Retrieve frozen R5 comparative evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49542141615 --repo "${{ github.repository }}" --name comparative-runtime-evidence --dir "$RUNNER_TEMP/frozen-r5"
+      - name: Fetch checksum-pinned scanner
+        run: bash deployment/fetch_secondary_scanners.sh "$RUNNER_TEMP/scanners"
+      - name: Acquire upstream runtime and compare exact native bytes
+        run: bash deployment/d13_acquire_runtime.sh "$RUNNER_TEMP/frozen-r5" "$RUNNER_TEMP/d13-runtime-evidence" "$RUNNER_TEMP/scanners"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: d13-runtime-evidence
+          path: ${{ runner.temp }}/d13-runtime-evidence/
+          if-no-files-found: error

@@ -1,0 +1,38 @@
+import unittest
+from deployment.d13_runtime_acquisition import BASE,base_identity,compare,candidate_packages
+
+H="a"*64
+class D13AcquisitionTests(unittest.TestCase):
+    def test_exact_platform_and_digest(self):
+        row={"Os":"linux","Architecture":"amd64","RepoDigests":[BASE],"Id":"sha256:"+H,
+             "RootFS":{"Layers":["sha256:"+H]}}
+        self.assertEqual(base_identity([row]),"sha256:"+H)
+        with self.assertRaises(ValueError):
+            base_identity([dict(row,Architecture="arm64")])
+        with self.assertRaises(ValueError):
+            base_identity([dict(row,RepoDigests=["python@sha256:"+"b"*64])])
+
+    def test_binary_match_and_catalog_hints(self):
+        paths=["/a","/b","/c","/d"]
+        rows=[dict(path=p,sha256=H,source_packages=[],attribution_class="UNATTRIBUTED",
+                   sbom_location_hints=[]) for p in paths]
+        base={"/a":{"kind":"file","sha256":H},"/b":{"kind":"file","sha256":"b"*64},
+              "/c":{"kind":"symlink","link":"a"}}
+        sbom={"artifacts":[{"id":"1","name":"python","version":"x","type":"binary",
+                            "locations":[{"path":"/a"},{"path":"/b"}]}]}
+        r=compare(rows,base,sbom)
+        self.assertEqual([x["status"] for x in r],["EXACT_UPSTREAM_BASE_BYTE_MATCH",
+            "BASE_PATH_BYTES_DIFFER","BASE_PATH_NOT_REGULAR","BASE_PATH_MISSING"])
+        self.assertTrue(r[0]["base_sbom_hint_applies_to_matching_bytes"])
+        self.assertFalse(r[1]["base_sbom_hint_applies_to_matching_bytes"])
+        self.assertTrue(all(x["authenticated_build_provenance"]=="UNVERIFIED" for x in r))
+
+    def test_duplicate_rejected(self):
+        with self.assertRaises(ValueError):
+            compare([{"path":"/a"},{"path":"/a"}],{},{"artifacts":[]})
+
+    def test_package_inventory(self):
+        row={"source_packages":[{"name":"sqlite-libs","version":"3.54.1-r0"}]}
+        self.assertEqual(candidate_packages([row,row]),["sqlite-libs=3.54.1-r0"])
+        with self.assertRaises(ValueError):
+            candidate_packages([{"source_packages":[{"name":"--bad","version":"1"}]}])

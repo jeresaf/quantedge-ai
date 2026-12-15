@@ -1,0 +1,45 @@
+name: Phase 13D historical custody and protocol handoff
+on:
+  push:
+    branches: ['codex/phase-13d-d1-d3-runtime-evidence']
+    paths: ['deployment/d13_research_handoff.py','deployment/d13_recovery_preflight.py','tests/test_d13_research_handoff.py','tests/test_d13_recovery_preflight.py','.github/workflows/phase13d-research-handoff.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  handoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Focused D4-D6 regressions
+        run: |
+          mkdir "$RUNNER_TEMP/d13-handoff"
+          set -o pipefail
+          for test in test_d13_recovery_preflight.py test_d13_research_handoff.py; do
+            python -m unittest discover -s tests -p "$test" -v 2>&1 | tee "$RUNNER_TEMP/d13-handoff/$test.log"
+          done
+      - name: Retrieve original pinned custody ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (ulimit -f 4096; timeout 120 gh api --method GET "repos/${{ github.repository }}/actions/artifacts/15641593552/zip" > "$RUNNER_TEMP/original-custody.zip")
+          echo "c144d79b2b03647cbf8576aa51b1b474385e2a3d07fe0d988ff378b5841a86e6  $RUNNER_TEMP/original-custody.zip" | sha256sum --check
+      - name: Reconcile historical records and prepare unapproved protocol packet
+        run: |
+          set -o pipefail
+          out="$RUNNER_TEMP/d13-handoff"
+          python -m deployment.d13_research_handoff --archive "$RUNNER_TEMP/original-custody.zip" --trusted evidence --protocol evidence/prospective-protocol-draft-v1.json --output "$out/research-handoff.json" 2>&1 | tee "$out/reconcile.log"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: d13-research-handoff-evidence
+          path: ${{ runner.temp }}/d13-handoff/
+          if-no-files-found: error

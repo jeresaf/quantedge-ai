@@ -1,0 +1,51 @@
+name: Phase 14 evidence collaboration and controlled feedback
+on:
+  push:
+    branches: ['codex/phase-14-agent-orchestration']
+    paths: ['quantedge/agent_collaboration.py','tests/test_agent_collaboration.py','.github/workflows/phase14-collaboration.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Logical evidence delivery and veto qualification
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/phase14-collaboration"
+          mkdir "$out"
+          python -m unittest discover -s tests -p test_agent_collaboration.py -v 2>&1 | tee "$out/tests.log"
+          db="$RUNNER_TEMP/phase14-collaboration.db"
+          python -m quantedge.agent_queue create "$db" >/dev/null
+          python -m quantedge.agent_queue submit "$db" nominal --scenario nominal >/dev/null
+          python -m quantedge.agent_queue submit "$db" veto --scenario risk_veto >/dev/null
+          python -m quantedge.agent_queue parallel "$db" --workers 2 --limit 20 > "$out/queue.json"
+          python -m quantedge.agent_memory refresh "$db" >/dev/null
+          python -m quantedge.agent_collaboration refresh "$db" > "$out/mailbox.json"
+          python -m quantedge.agent_collaboration inbox "$db" veto --recipient MONITOR > "$out/inbox.json"
+          first="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["messages"][0]["sha256"])' "$out/inbox.json")"
+          python -m quantedge.agent_collaboration ack "$db" veto --recipient MONITOR --message-sha256 "$first" > "$out/ack.json"
+          for task in nominal veto; do
+            head="$(python -c 'import json,sys;print(next(t["head"] for t in json.load(open(sys.argv[1]))["queue"]["tasks"] if t["task"]==sys.argv[2]))' "$out/queue.json" "$task")"
+            python -m quantedge.agent_collaboration review "$db" "$task" --head "$head" --recommendation DESIGN_COMPLETE_ONLY > "$out/$task-review.json"
+          done
+          python -m quantedge.agent_collaboration feedback "$db" > "$out/feedback.json"
+          python -m quantedge.agent_collaboration feedback "$db" > "$out/reopened.json"
+          cmp "$out/feedback.json" "$out/reopened.json"
+          python -c 'import json,sys;r=json.load(open(sys.argv[1]));assert [x["decision"] for x in r["reviews"]]==["DESIGN_COMPLETE_ONLY","STOP_DESIGN"];assert r["reviews"][1]["disagreement"] and r["actual_api_spend"]==0 and not r["strategy_modified"] and r["promotion"]=="BLOCKED"' "$out/feedback.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase14-collaboration-evidence
+          path: ${{ runner.temp }}/phase14-collaboration/
+          if-no-files-found: error

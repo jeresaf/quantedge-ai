@@ -1,0 +1,15 @@
+# Phase 13A-P1/P2 — prospective design hypothesis and role contract
+
+Separate branch from accepted intelligence revision 723e5e0c166212b593a8b9e8f1a1f4cc7c0cfe8b. Neither security nor main is merged. The existing protocol draft is deliberately not populated with approvals or dates. Historical custody backup completion is operator-reported; independent storage witness and security disposition remain outstanding.
+
+One intentionally simple **unapproved research hypothesis** is proposed for independent review, not for trading: per-asset unlevered long/cash direction from the difference between closes of hourly bars opening t-1 and t-25 (24-hour separation), evaluated at boundary t only if both and all intervening completed bars have verified availability no later than t. Require 25 contiguous completed bars; no interpolation or forward fill. Equality or negative difference proposes cash. No parameter search, no selection from historical performance, no short or leverage. Candidate is a design choice, not a claim of predictive value. Decision and execution boundaries differ: a hypothetical action at t may be represented no earlier than t+1, with a fixed next-boundary design; a missing execution observation stops the evaluation, not delayed selection or retry. No price or return computation exists here. Verify whether this timing and execution model is feasible before approving a real protocol. Independent reviewer may reject the hypothesis; any revision must precede exposure to eligible evaluation observations.
+
+Existing protocol has 2 assets, 3 cost assumptions (10/20/40 basis points one way), 3 policies including cash and buy-and-hold = 18 proposed evaluation slots; 24 diagnostic comparisons. Zero authorized attempts. No dates selected, actual costs unmeasured, no claim of statistical power or profitability. Future execution design must specify fill convention, cost accounting, initial/terminal positions, benchmark alignment, gap stop, exact wealth/return arithmetic, and global comparison plan. This per-asset hypothesis does not define combined portfolio weights. No capital allocation recommended.
+
+P1 proposed candidate, P2 role responsibility map using existing deterministic role order. Seven fabricated relative-hour timing cases and four existing routing fixtures; no prices, feeds, model calls, orders, economic evaluation or backtesting. Timing fixture is a fixed single relative-hour example, not a generalized timestamp validator or causal proof. P3 provider cost architecture, P4 data contracts, P5 allocation/risk specification, P6 simulation specification and P7 integrated review remain future work. Existing guards are unchanged. Hosted qualification pending.
+
+Commands:
+    python -m quantedge.prospective_design
+    python -m quantedge.prospective_design --qualification
+
+No new provider credentials, external market data, holdout access, admission or promotion. Independent review of security, custody, candidate, protocol and budget remains mandatory under the existing project gates.

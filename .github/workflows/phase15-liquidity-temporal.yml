@@ -1,0 +1,38 @@
+name: Phase 15 liquidity accounting and temporal validation
+on:
+  push:
+    branches: ['codex/phase-15-research-infrastructure']
+    paths: ['quantedge/fixture_liquidity.py','quantedge/fixture_temporal_validation.py','tests/test_fixture_liquidity_temporal.py','.github/workflows/phase15-liquidity-temporal.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Abstract accounting and temporal partition qualification
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/phase15-liquidity-temporal"
+          mkdir "$out"
+          python -m unittest discover -s tests -p test_fixture_liquidity_temporal.py -v 2>&1 | tee "$out/tests.log"
+          for module in fixture_liquidity fixture_temporal_validation; do
+            python -c "from quantedge.$module import qualification;from quantedge.experiment_registry import canonical;print(canonical(qualification()))" > "$out/$module.json"
+            python -c "from quantedge.$module import qualification;from quantedge.experiment_registry import canonical;print(canonical(qualification()))" > "$out/$module-repeated.json"
+            cmp "$out/$module.json" "$out/$module-repeated.json"
+          done
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase15-liquidity-temporal-evidence
+          path: ${{ runner.temp }}/phase15-liquidity-temporal/
+          if-no-files-found: error

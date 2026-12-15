@@ -1,0 +1,49 @@
+name: Phase 13D frozen native scanner coverage
+on:
+  push:
+    branches: ['codex/phase-13d-d1-d3-runtime-evidence']
+    paths: ['deployment/d13_scanner_coverage.py','deployment/d13_scan_frozen_native.sh','tests/test_d13_scanner_coverage.py','.github/workflows/phase13d-native-coverage.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: e76ac58e8391e3d763b7edbf0f80a61a88f88363
+          path: frozen-source
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Focused scanner coverage tests
+        run: python -m unittest discover -s tests -p test_d13_scanner_coverage.py -v
+      - name: Retrieve exact retained evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49542141615 --repo "${{ github.repository }}" --name comparative-runtime-evidence --dir "$RUNNER_TEMP/frozen-r5"
+          gh run download 49573096867 --repo "${{ github.repository }}" --name d13-runtime-evidence --dir "$RUNNER_TEMP/d13-payload"
+          gh run download 49576371798 --repo "${{ github.repository }}" --name d13-source-scope-evidence --dir "$RUNNER_TEMP/d13-source"
+      - name: Fetch checksum-pinned scanners
+        run: |
+          bash deployment/fetch_secondary_scanners.sh "$RUNNER_TEMP/scanners"
+          mkdir "$RUNNER_TEMP/trivy-bin"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o "$RUNNER_TEMP/trivy.tar.gz"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
+      - name: Rebuild frozen native content and measure scanner coverage
+        run: bash deployment/d13_scan_frozen_native.sh "$RUNNER_TEMP/frozen-r5" "$RUNNER_TEMP/d13-payload" "$RUNNER_TEMP/d13-source" "$PWD/frozen-source" "$RUNNER_TEMP/d13-native-coverage" "$RUNNER_TEMP/scanners" "$RUNNER_TEMP/trivy-bin/trivy"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: d13-native-coverage-evidence
+          path: ${{ runner.temp }}/d13-native-coverage/
+          if-no-files-found: error

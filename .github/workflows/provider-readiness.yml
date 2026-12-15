@@ -1,0 +1,39 @@
+name: Provider readiness reference corpus
+on:
+  push:
+    paths: ['quantedge/provider_readiness.py', 'tests/test_provider_readiness.py', '.github/workflows/provider-readiness.yml']
+  pull_request:
+    paths: ['quantedge/provider_readiness.py', 'tests/test_provider_readiness.py', '.github/workflows/provider-readiness.yml']
+permissions:
+  contents: read
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ['3.12', '3.13']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Verify offline provider readiness
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p test_provider_readiness.py -v
+          mkdir "$RUNNER_TEMP/provider-readiness"
+          git rev-parse HEAD > "$RUNNER_TEMP/provider-readiness/revision.txt"
+          python -m quantedge.provider_readiness > "$RUNNER_TEMP/provider-readiness/requirements.json"
+          python -m quantedge.provider_readiness --qualification > "$RUNNER_TEMP/provider-readiness/corpus.json"
+          python -m quantedge.provider_readiness --qualification > "$RUNNER_TEMP/provider-readiness/repeated.json"
+          cmp "$RUNNER_TEMP/provider-readiness/corpus.json" "$RUNNER_TEMP/provider-readiness/repeated.json"
+          cd "$RUNNER_TEMP/provider-readiness"
+          sha256sum *.json revision.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: provider-readiness-python-${{ matrix.python }}
+          path: ${{ runner.temp }}/provider-readiness/
+          if-no-files-found: error
+          retention-days: 30

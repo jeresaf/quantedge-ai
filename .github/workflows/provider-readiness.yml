@@ -1,9 +1,9 @@
 name: Provider readiness reference corpus
 on:
   push:
-    paths: ['quantedge/provider_*.py', 'tests/test_provider_*.py', '.github/workflows/provider-readiness.yml']
+    paths: ['quantedge/provider_*.py', 'tests/test_provider_*.py', 'deployment/provider_acceptance.sh', '.github/workflows/provider-readiness.yml']
   pull_request:
-    paths: ['quantedge/provider_*.py', 'tests/test_provider_*.py', '.github/workflows/provider-readiness.yml']
+    paths: ['quantedge/provider_*.py', 'tests/test_provider_*.py', 'deployment/provider_acceptance.sh', '.github/workflows/provider-readiness.yml']
 permissions:
   contents: read
 jobs:
@@ -48,6 +48,10 @@ jobs:
           python -m quantedge.provider_integration --qualification > "$RUNNER_TEMP/provider-readiness/integration-qualification.json"
           python -m quantedge.provider_integration --qualification > "$RUNNER_TEMP/provider-readiness/integration-repeated.json"
           cmp "$RUNNER_TEMP/provider-readiness/integration-qualification.json" "$RUNNER_TEMP/provider-readiness/integration-repeated.json"
+          python -m quantedge.provider_acceptance > "$RUNNER_TEMP/provider-readiness/consolidated.json"
+          python -m quantedge.provider_acceptance > "$RUNNER_TEMP/provider-readiness/consolidated-repeated.json"
+          cmp "$RUNNER_TEMP/provider-readiness/consolidated.json" "$RUNNER_TEMP/provider-readiness/consolidated-repeated.json"
+          bash -n deployment/provider_acceptance.sh
           cd "$RUNNER_TEMP/provider-readiness"
           sha256sum *.json revision.txt > SHA256SUMS
           sha256sum --check SHA256SUMS

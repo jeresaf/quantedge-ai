@@ -1,8 +1,8 @@
 import socket
 import ssl
 import unittest
-from unittest.mock import Mock
-from deployment.d13_mtls_reservation import authorized,receive,serve,exchange
+from unittest.mock import Mock,patch
+from deployment.d13_mtls_reservation import authorized,receive,serve,serve_requests,exchange
 import hashlib
 
 class MTLSBoundaryTests(unittest.TestCase):
@@ -30,3 +30,29 @@ class MTLSBoundaryTests(unittest.TestCase):
 
     def test_unknown_hostname_denied_before_connect(self):
         with self.assertRaises(ValueError):exchange(1234,Mock(),b"fixture","example.org")
+
+    @patch("deployment.d13_mtls_reservation.check_storage")
+    def test_invalid_listener_never_touches_storage_or_dispatch(self,storage):
+        listener=Mock();listener.family=socket.AF_INET
+        listener.getsockname.return_value=("0.0.0.0",1234)
+        dispatch=Mock()
+        with self.assertRaises(PermissionError):
+            serve(listener,Mock(),None,"a"*64,1)
+        with self.assertRaises(PermissionError):
+            serve_requests(listener,Mock(),"a"*64,1,dispatch)
+        storage.assert_not_called()
+        dispatch.assert_not_called()
+        listener.accept.assert_not_called()
+
+    @patch("deployment.d13_mtls_reservation.check_storage")
+    @patch("deployment.d13_mtls_reservation.serve_requests")
+    def test_valid_listener_still_requires_storage_validation(self,requests,storage):
+        listener=Mock();listener.family=socket.AF_INET
+        listener.getsockname.return_value=("127.0.0.1",1234)
+        ctx=Mock();ctx.verify_mode=ssl.CERT_REQUIRED
+        ctx.minimum_version=ctx.maximum_version=ssl.TLSVersion.TLSv1_3
+        storage.side_effect=PermissionError("private ledger required")
+        with self.assertRaises(PermissionError):
+            serve(listener,ctx,None,"a"*64,1)
+        storage.assert_called_once_with(None)
+        requests.assert_not_called()

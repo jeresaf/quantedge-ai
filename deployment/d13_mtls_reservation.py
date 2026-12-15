@@ -51,13 +51,7 @@ def receive(conn):
         data.extend(b)
         if len(data)>512: raise ValueError("frame too large")
 
-def serve(listener,ctx,ledger,client_pin,connections):
-    """Original SQLite fixture boundary; storage checks remain mandatory."""
-    check_storage(ledger)
-    return serve_requests(listener,ctx,client_pin,connections,lambda raw:dispatch(raw,ledger))
-
-def serve_requests(listener,ctx,client_pin,connections,dispatch_request):
-    """Internal transport primitive; dispatcher selected by trusted fixture supervisor."""
+def validate_listener(listener,ctx,client_pin,connections):
     if (listener.family!=socket.AF_INET or listener.getsockname()[0]!="127.0.0.1"
             or type(connections) is not int or not 1<=connections<=32
             or type(client_pin) is not str or not re.fullmatch("[0-9a-f]{64}",client_pin)
@@ -65,6 +59,16 @@ def serve_requests(listener,ctx,client_pin,connections,dispatch_request):
             or ctx.minimum_version!=ssl.TLSVersion.TLSv1_3
             or ctx.maximum_version!=ssl.TLSVersion.TLSv1_3):
         raise PermissionError("restricted transport required")
+
+def serve(listener,ctx,ledger,client_pin,connections):
+    """Reject transport misconfiguration before any storage access."""
+    validate_listener(listener,ctx,client_pin,connections)
+    check_storage(ledger)
+    return serve_requests(listener,ctx,client_pin,connections,lambda raw:dispatch(raw,ledger))
+
+def serve_requests(listener,ctx,client_pin,connections,dispatch_request):
+    """Internal transport primitive; dispatcher selected by trusted fixture supervisor."""
+    validate_listener(listener,ctx,client_pin,connections)
     listener.settimeout(10)
     stats={"connections":0,"tls_denied":0,"pin_denied":0,"request_denied":0,"reserved":0}
     for _ in range(connections):

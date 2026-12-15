@@ -30,7 +30,8 @@ jobs:
       - name: Create evidence-derived scanner query inventories
         run: |
           mkdir "$RUNNER_TEMP/d13-component-query"
-          python -m deployment.d13_component_query prepare "$RUNNER_TEMP/frozen-r5" "$RUNNER_TEMP/d13-payload" "$RUNNER_TEMP/d13-coverage" "$RUNNER_TEMP/d13-component-query"
+          set -o pipefail
+          python -m deployment.d13_component_query prepare "$RUNNER_TEMP/frozen-r5" "$RUNNER_TEMP/d13-payload" "$RUNNER_TEMP/d13-coverage" "$RUNNER_TEMP/d13-component-query" 2>&1 | tee "$RUNNER_TEMP/d13-component-query/prepare.log"
       - name: Compare all three inventories against one Grype database
         run: |
           set -euo pipefail

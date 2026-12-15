@@ -101,6 +101,20 @@ def projections(raw,source,groups):
                          "installed_package_claim":False,"authenticated_build_provenance":False})
     return exact,all_candidates,evidence
 
+def reconcile_coverage(retained,recomputed):
+    """Compare the exact serialized JSON values, not Python container types."""
+    # coverage() uses tuple identities in sorted package sets. JSON stores
+    # them as arrays; normalize the recomputed report through the same
+    # serialization boundary before comparing every field.
+    canonical=json.loads(json.dumps(recomputed,sort_keys=True,allow_nan=False))
+    require(canonical["file_digest_counts"]=={"SCANNER_DIGEST_MATCH":102}
+            and canonical["expected_native_apk_identities"]==15,
+            "frozen scanner count mismatch")
+    mismatches=sorted(k for k,v in canonical.items() if k not in retained
+                      or json.dumps(retained[k],sort_keys=True,allow_nan=False)
+                         !=json.dumps(v,sort_keys=True,allow_nan=False))
+    require(not mismatches,"scanner coverage mismatch: "+", ".join(mismatches))
+
 def prepare(frozen,payload_root,coverage_root,out):
     e=Evidence(frozen)
     summary=e.json("qualification-summary.json",PINNED["qualification-summary.json"])
@@ -125,9 +139,7 @@ def prepare(frozen,payload_root,coverage_root,out):
     raw=json.loads(rows["syft-all-files.json"])
     scan=coverage(native,raw,json.loads(rows["trivy.json"]),json.loads(rows["grype.json"]),
                   {a:r["path"] for r in native for a in r["aliases"]})
-    require(scan["file_digest_counts"]=={"SCANNER_DIGEST_MATCH":102}
-            and scan["expected_native_apk_identities"]==15
-            and all(old[k]==v for k,v in scan.items()),"scanner coverage mismatch")
+    reconcile_coverage(old,scan)
     groups=group_native(native,base,payload)
     require(len(groups)==15 and sum(map(len,groups.values()))==21,"native package inventory mismatch")
     exact,all_candidates,evidence=projections(raw,source,groups)

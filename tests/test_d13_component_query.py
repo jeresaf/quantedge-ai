@@ -1,5 +1,7 @@
 import unittest
-from deployment.d13_component_query import projections,group_native,finding_rows,EXACT,BASE,STATUS
+import json
+from copy import deepcopy
+from deployment.d13_component_query import projections,group_native,finding_rows,EXACT,BASE,STATUS,reconcile_coverage
 
 H="a"*64
 class D13ComponentQueryTests(unittest.TestCase):
@@ -49,3 +51,30 @@ class D13ComponentQueryTests(unittest.TestCase):
         s={"matches":[{"artifact":a,"vulnerability":{"id":"fixture","severity":"High"}}]}
         self.assertEqual(finding_rows(s,self.raw)[0]["id"],"fixture")
         with self.assertRaises(ValueError): finding_rows(s,{"artifacts":[]})
+
+    def test_serialized_package_identities_reconcile(self):
+        current={"file_digest_counts":{"SCANNER_DIGEST_MATCH":102},
+                 "expected_native_apk_identities":15,
+                 "expected_native_apk_missing_from_syft":[("libapk","3.0.11-r0")],
+                 "expected_native_apk_missing_from_trivy":[("libffi","3.8.2-r1")],
+                 "native_files":[{"path":"/lib/example","sha256":H}]}
+        retained=json.loads(json.dumps(current))
+        self.assertNotEqual(retained,current)
+        reconcile_coverage(retained,current)
+        for field in ("expected_native_apk_missing_from_syft","native_files"):
+            bad=deepcopy(retained)
+            bad[field]=[]
+            with self.assertRaisesRegex(ValueError,field):
+                reconcile_coverage(bad,current)
+
+    def test_coverage_counts_and_missing_field_fail_closed(self):
+        current={"file_digest_counts":{"SCANNER_DIGEST_MATCH":102},
+                 "expected_native_apk_identities":15,"native_files":[]}
+        retained=dict(current)
+        del retained["native_files"]
+        with self.assertRaisesRegex(ValueError,"native_files"):
+            reconcile_coverage(retained,current)
+        with self.assertRaisesRegex(ValueError,"count mismatch"):
+            reconcile_coverage(current,dict(current,expected_native_apk_identities=14))
+        with self.assertRaisesRegex(ValueError,"native_files"):
+            reconcile_coverage(dict(current,native_files=False),dict(current,native_files=0))

@@ -52,7 +52,12 @@ def receive(conn):
         if len(data)>512: raise ValueError("frame too large")
 
 def serve(listener,ctx,ledger,client_pin,connections):
-    """Trusted supervisor passes a fresh loopback listener and an explicit pin."""
+    """Original SQLite fixture boundary; storage checks remain mandatory."""
+    check_storage(ledger)
+    return serve_requests(listener,ctx,client_pin,connections,lambda raw:dispatch(raw,ledger))
+
+def serve_requests(listener,ctx,client_pin,connections,dispatch_request):
+    """Internal transport primitive; dispatcher selected by trusted fixture supervisor."""
     if (listener.family!=socket.AF_INET or listener.getsockname()[0]!="127.0.0.1"
             or type(connections) is not int or not 1<=connections<=32
             or type(client_pin) is not str or not re.fullmatch("[0-9a-f]{64}",client_pin)
@@ -60,7 +65,6 @@ def serve(listener,ctx,ledger,client_pin,connections):
             or ctx.minimum_version!=ssl.TLSVersion.TLSv1_3
             or ctx.maximum_version!=ssl.TLSVersion.TLSv1_3):
         raise PermissionError("restricted transport required")
-    check_storage(ledger)
     listener.settimeout(10)
     stats={"connections":0,"tls_denied":0,"pin_denied":0,"request_denied":0,"reserved":0}
     for _ in range(connections):
@@ -83,11 +87,14 @@ def serve(listener,ctx,ledger,client_pin,connections):
                         except (ValueError,OSError): pass
                     else:
                         try:
-                            result=dispatch(receive(conn),ledger)
+                            result=dispatch_request(receive(conn))
                         except (ValueError,KeyError,TypeError,PermissionError,OSError,RecursionError,sqlite3.Error):
                             stats["request_denied"]+=1
                         else:
-                            stats["reserved"]+=1
+                            if result["status"]=="RESERVED_FIXTURE_ONLY":
+                                stats["reserved"]+=1
+                            else:
+                                stats["request_denied"]+=1
                     conn.settimeout(DEADLINE)
                     conn.sendall(canonical(result).encode())
                 except (ssl.SSLError,OSError):

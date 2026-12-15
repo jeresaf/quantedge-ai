@@ -1,9 +1,9 @@
 name: Provider readiness reference corpus
 on:
   push:
-    paths: ['quantedge/provider_readiness.py', 'tests/test_provider_readiness.py', '.github/workflows/provider-readiness.yml']
+    paths: ['quantedge/provider_*.py', 'tests/test_provider_*.py', '.github/workflows/provider-readiness.yml']
   pull_request:
-    paths: ['quantedge/provider_readiness.py', 'tests/test_provider_readiness.py', '.github/workflows/provider-readiness.yml']
+    paths: ['quantedge/provider_*.py', 'tests/test_provider_*.py', '.github/workflows/provider-readiness.yml']
 permissions:
   contents: read
 jobs:
@@ -21,13 +21,17 @@ jobs:
       - name: Verify offline provider readiness
         run: |
           set -euo pipefail
-          python -m unittest discover -s tests -p test_provider_readiness.py -v
+          python -m unittest discover -s tests -p 'test_provider_*.py' -v
           mkdir "$RUNNER_TEMP/provider-readiness"
           git rev-parse HEAD > "$RUNNER_TEMP/provider-readiness/revision.txt"
           python -m quantedge.provider_readiness > "$RUNNER_TEMP/provider-readiness/requirements.json"
           python -m quantedge.provider_readiness --qualification > "$RUNNER_TEMP/provider-readiness/corpus.json"
           python -m quantedge.provider_readiness --qualification > "$RUNNER_TEMP/provider-readiness/repeated.json"
           cmp "$RUNNER_TEMP/provider-readiness/corpus.json" "$RUNNER_TEMP/provider-readiness/repeated.json"
+          python -m quantedge.provider_adapter > "$RUNNER_TEMP/provider-readiness/adapter-config.json"
+          python -m quantedge.provider_adapter --qualification > "$RUNNER_TEMP/provider-readiness/adapter-qualification.json"
+          python -m quantedge.provider_adapter --qualification > "$RUNNER_TEMP/provider-readiness/adapter-repeated.json"
+          cmp "$RUNNER_TEMP/provider-readiness/adapter-qualification.json" "$RUNNER_TEMP/provider-readiness/adapter-repeated.json"
           cd "$RUNNER_TEMP/provider-readiness"
           sha256sum *.json revision.txt > SHA256SUMS
           sha256sum --check SHA256SUMS

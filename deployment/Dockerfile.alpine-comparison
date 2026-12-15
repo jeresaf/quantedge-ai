@@ -1,0 +1,13 @@
+# Disposable comparison only. Not used by compose or release admission.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+RUN addgroup -g 10001 quantedge && adduser -D -H -u 10001 -G quantedge quantedge \
+    && apk add --no-cache openssl=3.5.10-r0
+RUN python -m pip uninstall -y setuptools wheel pip \
+    && python -c 'import importlib.util as u; assert all(u.find_spec(n) is None for n in ("pip","setuptools","wheel"))'
+WORKDIR /app
+COPY quantedge /app/quantedge
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 10001:10001
+ENTRYPOINT ["python","-m","quantedge.research_service"]
+CMD ["--root","/state","--policy","/policy.json"]

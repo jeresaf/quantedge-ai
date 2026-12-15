@@ -1,0 +1,12 @@
+# Experimental final filesystem; never referenced by production compose.
+FROM quantedge-comparison:alpine AS assembler
+USER 0:0
+COPY deployment/assemble_scratch_runtime.py /tmp/assemble_scratch_runtime.py
+RUN ["python","/tmp/assemble_scratch_runtime.py"]
+FROM scratch
+COPY --from=assembler /rootfs/ /
+WORKDIR /app
+ENV PATH=/usr/local/bin:/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/python","-m","quantedge.research_service"]
+CMD ["--root","/state","--policy","/policy.json"]

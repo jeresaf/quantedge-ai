@@ -1,0 +1,7 @@
+# Experimental derivative only. Never referenced by compose or admission.
+FROM quantedge-comparison:alpine
+USER 0:0
+# Use the real package manager; do not force broken dependencies or edit package metadata.
+RUN ["/sbin/apk","del","--no-network","busybox","busybox-binsh","ssl_client"]
+RUN ["python","-c","import os,shutil,sqlite3,ssl,subprocess; assert all(shutil.which(n) is None for n in ('busybox','sh','awk','ssl_client')); assert not any(os.path.lexists(p) for p in ('/bin/busybox','/bin/sh','/usr/bin/awk','/usr/bin/ssl_client')); assert sqlite3.connect(':memory:').execute('select 1').fetchone()==(1,); subprocess.run(['openssl','version'],check=True)"]
+USER 10001:10001

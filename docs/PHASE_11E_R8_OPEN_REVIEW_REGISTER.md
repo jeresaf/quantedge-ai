@@ -1,0 +1,12 @@
+# Phase 11E-R8.1 — open advisory reconciliation register
+
+Baseline f922e5f3c873255ffd9a4f7140811cac77e867a8: 19 visible hosted workflows passed. Phase 12 local fixture acceptance was operator-reported at 723e5e0c166212b593a8b9e8f1a1f4cc7c0cfe8b. On 2026-12-15 the operator reported positive encrypted recovery and three negative rejections at the security baseline, with no published destination for any rejected input and original receipt unchanged. Independent physical separation, key custody, receipt exchange and tool provenance remain unverified. Private evidence remains with operator; no new attestation, identity, device identifiers or key material is recorded here. Correct classic identity generation with age 1.4.0 is age-keygen -pq=false -o <fresh-private-file>; default hybrid recipient is outside the reviewed scope.
+
+The comparative workflow now retains open-runtime-review.json after consolidated evidence checks. It binds source/scratch image and revision, exact prior summary input digests, union finding identities, inherited blockers, retained component observations and scratch scanner observations. Any disappeared inherited blocker stays open; scratch-only observations are also retained. Native provenance remains an explicit unresolved count, not a new attribution method. No runtime or dependency changes, no approved waivers, no new fixes certified. The register is a review aid, not independent authentication or an advisory disposition.
+
+Upstream review on 2026-12-15:
+- SQLite https://www.sqlite.org/cves.html and https://nvd.nist.gov/vuln/detail/CVE-2026-119586 distinguish the CLI issue from core library. Exact runtime applicability still requires independent assessment.
+- BusyBox https://lists.busybox.net/pipermail/busybox/2026-July/092392.html and https://www.suse.com/support/update/announcement/2026/suse-su-20265372-1/ report scope and distribution updates. No exact Alpine fix established by those sources.
+- Python comparison remains isolated; absence of one reported finding is not a verified fix. Existing native provenance gap remains open. No attempt to reproduce previously blocked provenance work.
+
+R8.2–R8.6 require exact affected-function/vendor evidence, independent reviewer disposition of all findings, native provenance review and consolidated security acceptance. The existing candidate is unchanged. Hosted verification of this register is pending. Production and research admission remain false.

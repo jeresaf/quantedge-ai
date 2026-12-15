@@ -5,6 +5,8 @@ on:
       - 'quantedge/**'
       - 'deployment/build_custody_tools.sh'
       - 'deployment/custody_fixture.py'
+      - 'deployment/encrypted_host_transfer.py'
+      - 'deployment/portable_recovery.py'
       - 'tests/**'
       - '.github/workflows/encrypted-custody.yml'
   pull_request:
@@ -12,6 +14,8 @@ on:
       - 'quantedge/**'
       - 'deployment/build_custody_tools.sh'
       - 'deployment/custody_fixture.py'
+      - 'deployment/encrypted_host_transfer.py'
+      - 'deployment/portable_recovery.py'
       - 'tests/**'
       - '.github/workflows/encrypted-custody.yml'
 permissions:
@@ -39,3 +43,10 @@ jobs:
           age --version
       - name: Encrypted snapshot qualification
         run: python -m unittest discover -s tests -p 'test_encrypted_backup.py' -v
+      - name: Encrypted host-transfer tool qualification (same host only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=.:tests python -m unittest discover -s tests -p test_encrypted_host_transfer.py -v 2>&1 | tee "$RUNNER_TEMP/host-transfer.log"
+          grep -Eq '^Ran 1 test ' "$RUNNER_TEMP/host-transfer.log"
+          grep -qx 'OK' "$RUNNER_TEMP/host-transfer.log"

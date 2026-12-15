@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
+import argparse
 import json
 import resource
 from signed_smoke import prepare
@@ -37,11 +38,17 @@ def trial(root,index):
             "idle_cycles":3,"evidence_sha256":before,"real_orders":0}
 
 def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jobs",type=int,default=JOBS,choices=range(1,33))
+    parser.add_argument("--concurrency",type=int,default=CONCURRENCY,choices=range(1,9))
+    args=parser.parse_args()
+    if args.concurrency>args.jobs:
+        parser.error("concurrency must not exceed jobs")
     start=monotonic()
-    with TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
-        rows=list(pool.map(lambda i:trial(Path(tmp),i),range(JOBS)))
+    with TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+        rows=list(pool.map(lambda i:trial(Path(tmp),i),range(args.jobs)))
     print(json.dumps({"classification":"INDEPENDENT_DISPOSABLE_SYNTHETIC_WORKLOAD",
-                      "jobs":len(rows),"concurrency":CONCURRENCY,
+                      "jobs":len(rows),"concurrency":args.concurrency,
                       "operations":sum(r["operations"] for r in rows),
                       "idle_cycles":sum(r["idle_cycles"] for r in rows),
                       "elapsed_seconds":round(monotonic()-start,3),

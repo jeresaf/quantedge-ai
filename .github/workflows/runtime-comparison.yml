@@ -21,8 +21,36 @@ jobs:
           echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
           "$RUNNER_TEMP/trivy-bin/trivy" image --download-db-only
+      - name: Fetch pinned independent scanners
+        run: bash deployment/fetch_secondary_scanners.sh "$RUNNER_TEMP/secondary-bin"
       - name: Compare candidate against locked baseline
-        run: bash deployment/compare_runtime.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/trivy-bin/trivy"
+        run: bash deployment/compare_runtime.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/trivy-bin/trivy" "$RUNNER_TEMP/secondary-bin"
+      - name: Assess experimental shell-reduced candidate
+        run: bash deployment/compare_reduced_runtime.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/trivy-bin/trivy" "$RUNNER_TEMP/secondary-bin"
+      - name: Assess independently assembled shell-free filesystem
+        run: bash deployment/compare_scratch_runtime.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/trivy-bin/trivy" "$RUNNER_TEMP/secondary-bin"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build pinned disposable custody tools
+        run: bash deployment/build_custody_tools.sh "$RUNNER_TEMP/scratch-custody-tools"
+      - name: Qualify scratch encrypted recovery
+        run: bash deployment/check_scratch_custody.sh "$RUNNER_TEMP/comparison-evidence" "$RUNNER_TEMP/scratch-custody-tools"
+      - name: Qualify disposable runtime migration and rollback
+        run: bash deployment/check_runtime_migration.sh "$RUNNER_TEMP/comparison-evidence"
+      - name: Qualify interrupted cross-runtime claims and stale-worker fencing
+        run: bash deployment/check_runtime_fencing.sh "$RUNNER_TEMP/comparison-evidence"
+      - name: Qualify synchronized initial cross-runtime claim races
+        run: bash deployment/check_runtime_claim_races.sh "$RUNNER_TEMP/comparison-evidence"
+      - name: Audit standard library source references and reconcile scanner observations
+        run: python3 deployment/stdlib_usage_review.py "$RUNNER_TEMP/comparison-evidence" "$(git rev-parse HEAD)"
+      - name: Consolidate exact-run operational and security evidence
+        run: python3 deployment/consolidate_runtime_evidence.py "$RUNNER_TEMP/comparison-evidence" "$(git rev-parse HEAD)"
+      - name: Retain open advisory review register
+        run: python3 deployment/open_runtime_review.py "$RUNNER_TEMP/comparison-evidence" "$(git rev-parse HEAD)"
+      - name: Qualify provider and monetary reports in exact candidate images
+        run: bash deployment/check_combined_provider_runtime.sh "$RUNNER_TEMP/comparison-evidence"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -30,4 +58,6 @@ jobs:
           path: |
             ${{ runner.temp }}/comparison-evidence/
             !${{ runner.temp }}/comparison-evidence/runtime.tar
+            !${{ runner.temp }}/comparison-evidence/reduced/runtime.tar
+            !${{ runner.temp }}/comparison-evidence/scratch/runtime.tar
           if-no-files-found: error

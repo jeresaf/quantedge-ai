@@ -1,0 +1,7 @@
+# Phase 11E-R6.5 correction — actual loader target identity
+
+Commit bdd7624: 15 of 17 visible workflows passed; both comparative runs failed. Push run 49263012903, job 151561507187, artifact 16738133060 reported 77 extension imports and two executable loader probes, with exactly one failure: Python loader reported /usr/local/bin/../lib/libpython3.13.so.1.0 rather than the canonical static path. No missing-library or import failures were reported in that review. Latest fully passing baseline 052a90e.
+
+The corrected probe retains raw loader output, resolves each reported absolute target inside the restricted container using realpath(strict=True), and fingerprints its actual bytes. The reviewer requires the observed canonical target to be one of the declared static dependency candidates and its SHA-256 to match that native file. Missing observations, conflicting names, wrong canonical paths or different bytes are not accepted. This avoids a blind host-side lexical normalization, which could be incorrect in the presence of symlinked directories. Four additional regressions cover actual symlink/dot-segment resolution, equivalent observed target, wrong target/hash, and conflicting output. The original module-import mapping checks remain intact.
+
+No runtime image content, production configuration, security decision or admission policy is changed by the correction. Bounded loader evidence does not establish all native execution paths or upstream build provenance. All inherited vulnerability blockers remain open.

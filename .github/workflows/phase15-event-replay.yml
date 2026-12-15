@@ -1,0 +1,44 @@
+name: Phase 15 immutable strategy contract and causal event replay
+on:
+  push:
+    branches: ['codex/phase-15-research-infrastructure']
+    paths: ['quantedge/fixture_event_replay.py','tests/test_fixture_event_replay.py','.github/workflows/phase15-event-replay.yml','quantedge/point_in_time_fixture.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Persistent abstract event scheduling qualification
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/phase15-event-replay"
+          mkdir "$out"
+          python -m unittest discover -s tests -p test_fixture_event_replay.py -v 2>&1 | tee "$out/tests.log"
+          for scenario in nominal missing_input; do
+            db="$RUNNER_TEMP/$scenario-replay.db"
+            python -m quantedge.fixture_event_replay contract "$scenario" > "$out/$scenario-contract.json"
+            pin="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$out/$scenario-contract.json")"
+            python -m quantedge.fixture_event_replay create "$db" --scenario "$scenario" --pin "$pin" >/dev/null
+            python -m quantedge.fixture_event_replay drain "$db" --pin "$pin" --limit 8 > "$out/$scenario-partial.json"
+            python -m quantedge.fixture_event_replay drain "$db" --pin "$pin" > "$out/$scenario-final.json"
+            python -m quantedge.fixture_event_replay show "$db" --pin "$pin" > "$out/$scenario-reopened.json"
+            cmp "$out/$scenario-final.json" "$out/$scenario-reopened.json"
+          done
+          python -c 'import json,sys;a,b=[json.load(open(x)) for x in sys.argv[1:]];assert (a["status"],a["notices_delivered"])==("COMPLETE",4) and (b["status"],b["notices_delivered"])==("HALTED",1);assert all(x["economic_evaluations"]==x["fills_created"]==x["real_orders"]==0 and x["promotion"]=="BLOCKED" for x in (a,b))' "$out/nominal-final.json" "$out/missing_input-final.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase15-event-replay-evidence
+          path: ${{ runner.temp }}/phase15-event-replay/
+          if-no-files-found: error

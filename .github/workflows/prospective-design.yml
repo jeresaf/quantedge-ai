@@ -40,6 +40,10 @@ jobs:
           python -m quantedge.prospective_risk --qualification > "$RUNNER_TEMP/prospective/risk-qualification.json"
           python -m quantedge.prospective_risk --qualification > "$RUNNER_TEMP/prospective/risk-repeated.json"
           cmp "$RUNNER_TEMP/prospective/risk-qualification.json" "$RUNNER_TEMP/prospective/risk-repeated.json"
+          python -m quantedge.prospective_execution > "$RUNNER_TEMP/prospective/execution-contract.json"
+          python -m quantedge.prospective_execution --qualification > "$RUNNER_TEMP/prospective/execution-qualification.json"
+          python -m quantedge.prospective_execution --qualification > "$RUNNER_TEMP/prospective/execution-repeated.json"
+          cmp "$RUNNER_TEMP/prospective/execution-qualification.json" "$RUNNER_TEMP/prospective/execution-repeated.json"
           cd "$RUNNER_TEMP/prospective"
           sha256sum *.json revision.txt > SHA256SUMS
           sha256sum --check SHA256SUMS

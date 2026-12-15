@@ -1,9 +1,9 @@
 name: Prospective design fixture qualification
 on:
   push:
-    paths: ['quantedge/prospective_design.py', 'tests/test_prospective_design.py', '.github/workflows/prospective-design.yml']
+    paths: ['quantedge/prospective_*.py', 'tests/test_prospective_*.py', '.github/workflows/prospective-design.yml']
   pull_request:
-    paths: ['quantedge/prospective_design.py', 'tests/test_prospective_design.py', '.github/workflows/prospective-design.yml']
+    paths: ['quantedge/prospective_*.py', 'tests/test_prospective_*.py', '.github/workflows/prospective-design.yml']
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Run prospective contract tests
-        run: python -m unittest discover -s tests -p test_prospective_design.py -v
+        run: python -m unittest discover -s tests -p 'test_prospective_*.py' -v
       - name: Retain deterministic design and fixture review
         run: |
           set -euo pipefail
@@ -28,6 +28,10 @@ jobs:
           python -m quantedge.prospective_design --qualification > "$RUNNER_TEMP/prospective/qualification.json"
           python -m quantedge.prospective_design --qualification > "$RUNNER_TEMP/repeated.json"
           cmp "$RUNNER_TEMP/prospective/qualification.json" "$RUNNER_TEMP/repeated.json"
+          python -m quantedge.prospective_provider > "$RUNNER_TEMP/prospective/provider-policy.json"
+          python -m quantedge.prospective_provider --qualification > "$RUNNER_TEMP/prospective/provider-qualification.json"
+          python -m quantedge.prospective_provider --qualification > "$RUNNER_TEMP/prospective/provider-repeated.json"
+          cmp "$RUNNER_TEMP/prospective/provider-qualification.json" "$RUNNER_TEMP/prospective/provider-repeated.json"
           cd "$RUNNER_TEMP/prospective"
           sha256sum *.json revision.txt > SHA256SUMS
           sha256sum --check SHA256SUMS

@@ -52,6 +52,10 @@ jobs:
           python -m quantedge.provider_acceptance > "$RUNNER_TEMP/provider-readiness/consolidated-repeated.json"
           cmp "$RUNNER_TEMP/provider-readiness/consolidated.json" "$RUNNER_TEMP/provider-readiness/consolidated-repeated.json"
           bash -n deployment/provider_acceptance.sh
+          python -m quantedge.provider_monetary > "$RUNNER_TEMP/provider-readiness/monetary-policy.json"
+          python -m quantedge.provider_monetary --qualification > "$RUNNER_TEMP/provider-readiness/monetary-qualification.json"
+          python -m quantedge.provider_monetary --qualification > "$RUNNER_TEMP/provider-readiness/monetary-repeated.json"
+          cmp "$RUNNER_TEMP/provider-readiness/monetary-qualification.json" "$RUNNER_TEMP/provider-readiness/monetary-repeated.json"
           cd "$RUNNER_TEMP/provider-readiness"
           sha256sum *.json revision.txt > SHA256SUMS
           sha256sum --check SHA256SUMS

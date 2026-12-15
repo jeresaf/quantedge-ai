@@ -44,6 +44,10 @@ jobs:
           python -m quantedge.provider_response --qualification > "$RUNNER_TEMP/provider-readiness/response-qualification.json"
           python -m quantedge.provider_response --qualification > "$RUNNER_TEMP/provider-readiness/response-repeated.json"
           cmp "$RUNNER_TEMP/provider-readiness/response-qualification.json" "$RUNNER_TEMP/provider-readiness/response-repeated.json"
+          python -m quantedge.provider_integration > "$RUNNER_TEMP/provider-readiness/integration-policy.json"
+          python -m quantedge.provider_integration --qualification > "$RUNNER_TEMP/provider-readiness/integration-qualification.json"
+          python -m quantedge.provider_integration --qualification > "$RUNNER_TEMP/provider-readiness/integration-repeated.json"
+          cmp "$RUNNER_TEMP/provider-readiness/integration-qualification.json" "$RUNNER_TEMP/provider-readiness/integration-repeated.json"
           cd "$RUNNER_TEMP/provider-readiness"
           sha256sum *.json revision.txt > SHA256SUMS
           sha256sum --check SHA256SUMS

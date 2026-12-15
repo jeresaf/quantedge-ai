@@ -1,0 +1,40 @@
+name: Phase 14 durable multi-agent orchestration
+on:
+  push:
+    branches: ['codex/phase-14-agent-orchestration']
+    paths: ['quantedge/agent_queue.py','tests/test_agent_queue.py','.github/workflows/phase14-agent-queue.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Durable queue and isolated worker qualification
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/phase14-queue"
+          mkdir "$out"
+          python -m unittest discover -s tests -p test_agent_queue.py -v 2>&1 | tee "$out/tests.log"
+          python -m quantedge.agent_queue create "$RUNNER_TEMP/agent-queue.db" > "$out/initial.json"
+          python -m quantedge.agent_queue submit "$RUNNER_TEMP/agent-queue.db" nominal --scenario nominal > /dev/null
+          python -m quantedge.agent_queue submit "$RUNNER_TEMP/agent-queue.db" veto --scenario risk_veto > /dev/null
+          python -m quantedge.agent_queue drain "$RUNNER_TEMP/agent-queue.db" --limit 20 > "$out/final.json"
+          python -m quantedge.agent_queue show "$RUNNER_TEMP/agent-queue.db" > "$out/reopened.json"
+          cmp "$out/final.json" "$out/reopened.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert [(t["status"],t["cursor"],t["claims"]) for t in r["tasks"]]==[("COMPLETE",10,10),("VETOED",10,7)]; assert r["external_calls"]==r["actual_api_spend"]==0 and r["promotion"]=="BLOCKED"' "$out/final.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase14-agent-queue-evidence
+          path: ${{ runner.temp }}/phase14-queue/
+          if-no-files-found: error

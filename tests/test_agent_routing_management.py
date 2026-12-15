@@ -7,7 +7,7 @@ import sqlite3
 import unittest
 from quantedge import agent_queue as q,agent_profiles as p,agent_management as api
 from quantedge.intelligence_providers import encode,validate_response
-from quantedge.intelligence_invocations import execute
+from quantedge.intelligence_invocations import execute,worker_command
 from quantedge.experiment_registry import canonical
 
 class RoutingManagementTests(unittest.TestCase):
@@ -95,3 +95,33 @@ class RoutingManagementTests(unittest.TestCase):
         with self.assertRaises(PermissionError):self.call("status")
         self.call("refresh")
         self.assertEqual(self.call("status")["result"]["projections"]["memory_records"],1)
+
+    def test_worker_command_preserves_isolation_and_program_switch(self):
+        import sys
+        base={"fault_mode":"normal"}
+        legacy=worker_command(base)
+        self.assertEqual(legacy[:4],[sys.executable,"-I","-B","-c"])
+        self.assertEqual(len(legacy),7)
+        self.assertTrue(legacy[4].endswith("worker(sys.argv[2])"))
+        for profile in p.PROFILES:
+            command=worker_command(dict(base,profile=profile))
+            self.assertEqual(command[:4],legacy[:4])
+            self.assertEqual(command[5:7],legacy[5:7])
+            self.assertEqual(len(command),8)
+            self.assertEqual(command[7],profile)
+            self.assertTrue(command[4].endswith("worker(sys.argv[2],sys.argv[3])"))
+        with self.assertRaises(PermissionError):
+            worker_command(dict(base,profile="external-model"))
+
+    def test_routed_supervisor_runs_before_selected_failure(self):
+        spec=q.task_spec("a","nominal","RESEARCH","failure",routing_policy="split-v1")
+        for cursor in (0,1):
+            cfg=q.configuration(spec,cursor)
+            self.assertEqual(cfg["profile"],p.MOCK)
+            status,raw=execute(cfg)
+            self.assertEqual(status,"SUCCEEDED")
+            _,event,state=q.context(spec,cursor)
+            validate_response(state,event["role"],cfg["request"],raw)
+        cfg=q.configuration(spec,2)
+        self.assertEqual(cfg["profile"],p.SPECIALIST)
+        self.assertEqual(execute(cfg),("PROCESS_FAILED",None))

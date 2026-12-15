@@ -167,16 +167,20 @@ def worker(mode,profile=None):
         chosen=adapter(profile)
     sys.stdout.buffer.write(chosen.complete(raw))
 
-def execute(config):
-    # Fixed program, no shell or dynamic provider; stdout is a bounded file.
-    command=[sys.executable,"-I","-B","-c",
-             "import sys;sys.path.insert(0,sys.argv[1]);from quantedge.intelligence_invocations import worker;worker(sys.argv[2])",
-             str(Path(__file__).resolve().parent.parent),config["fault_mode"]]
+def worker_command(config):
+    # Construct the complete argument vector; never overwrite interpreter flags.
+    program="import sys;sys.path.insert(0,sys.argv[1]);from quantedge.intelligence_invocations import worker;worker(sys.argv[2])"
+    arguments=[str(Path(__file__).resolve().parent.parent),config["fault_mode"]]
     if "profile" in config:
         from .agent_profiles import PROFILES
         if config["profile"] not in PROFILES:raise PermissionError("unknown offline adapter")
-        command[3]="import sys;sys.path.insert(0,sys.argv[1]);from quantedge.intelligence_invocations import worker;worker(sys.argv[2],sys.argv[3])"
-        command.append(config["profile"])
+        program="import sys;sys.path.insert(0,sys.argv[1]);from quantedge.intelligence_invocations import worker;worker(sys.argv[2],sys.argv[3])"
+        arguments.append(config["profile"])
+    return [sys.executable,"-I","-B","-c",program,*arguments]
+
+def execute(config):
+    # Fixed program, no shell or dynamic provider; stdout is a bounded file.
+    command=worker_command(config)
     with TemporaryFile() as output:
         try:
             result=subprocess.run(command,input=encode(config["request"]),stdout=output,

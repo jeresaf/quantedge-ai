@@ -1,0 +1,16 @@
+# Phase 13C-R7 — frozen runtime advisory scope investigation
+
+R6 32c3decc86dea379800f7e1c408e1ed28c833e1d recorded the exact R5 evidence. R7 adds an offline, read-only scope reconciler for that frozen artifact, not a new runtime or a vulnerability waiver. Upstream sources checked 2026-12-15: [SQLite vulnerability register](https://www.sqlite.org/cves.html) and [NVD](https://nvd.nist.gov/vuln/detail/cve-2026-119586) distinguish the CLI recovery operation from normal core library use; [Red Hat 38753](https://access.redhat.com/security/cve/cve-2026-38753), [38754](https://access.redhat.com/security/cve/cve-2026-38754), [38755](https://access.redhat.com/security/cve/cve-2026-38755) and [BusyBox July discussion](https://lists.busybox.net/pipermail/busybox/2026-July/092392.html) identify awk and ash functionality and differing severity assessments. The July patch status is historical, not proof of current Alpine package contents. No verified Alpine package fix is established here.
+
+Prefer further investigation of the shell-free candidate rather than wholesale library replacement. The reconciler pins the exact R5 comparative summary and open register hashes from hosted logs, validates their linked evidence and selected component, scanner and applicability inputs, checks all ten inherited occurrences and the four exact IDs, reconciles scratch manifest and file inventory, and reports candidate names and source-package path matches. Retained SQLite shared libraries are reported separately. Absence of named paths or source ownership matches does not establish absence of affected code, aliases, renamed binaries, embedded components or reachability. All dispositions stay open. Exact ZIP authentication, native provenance, independent review and signed closure remain required. No automatic upgrade, no external provider calls, no credential access, no production configuration change.
+
+After final implementation batch, use the original R5 comparative artifact in a fresh evidence directory outside the checkout:
+```bash
+umask 077
+out="$(mktemp -d "$HOME/qe-r7-hosted-XXXXXX")"
+gh run download 49542141615 --repo jeresaf/quantedge-ai --name comparative-runtime-evidence --dir "$out"
+python -m deployment.r7_advisory_scope_review "$out" > "$out/r7-advisory-scope.json"
+python -m json.tool "$out/r7-advisory-scope.json"
+python -m unittest discover -s tests -p test_r7_advisory_scope_review.py -v
+```
+Expected status EVIDENCE_RECONCILED_INDEPENDENT_REVIEW_REQUIRED, ten blocking occurrences, four distinct advisories, 2319 scratch files and zero verified fixes, not-affected dispositions or waivers. Original archive and artifact metadata must be retained separately. A mismatch fails closed; do not edit hashes or reuse the verifier for a different candidate. Local operator tests deferred until end of batch. No evidence claim about actual execution of this new review until the exact artifact is processed. Next: native build attribution and independent closure evidence. Security and promotion BLOCKED.

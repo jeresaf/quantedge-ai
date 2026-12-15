@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from .r7_advisory_scope_review import Evidence, PINNED, REVISION, require
+from .r7_advisory_scope_review import Evidence, PINNED, REVISION, EXPECTED, require
 from .r8_native_provenance_review import review, sbom_locations
 from .scratch_integrity_review import inventory
 
@@ -48,14 +48,16 @@ def compare(rows,base,sbom):
             "authenticated_build_provenance":"UNVERIFIED"})
     return output
 
-def candidate_packages(rows):
+def candidate_packages(rows, blockers=()):
+    """Consume comparison output, plus exact inherited blocker packages."""
     specs=set()
-    for row in rows:
-        for p in row["source_packages"]:
-            name,version=p["name"],p["version"]
-            require(bool(re.fullmatch(r"[A-Za-z0-9_+.-]+",name)) and not name.startswith("-")
-                    and bool(re.fullmatch(r"[A-Za-z0-9_+.:~-]+",version)),"unsafe package identity")
-            specs.add(name+"="+version)
+    packages=[p for row in rows for p in row["source_package_hints"]]
+    packages.extend({"name":r["package"],"version":r["version"]} for r in blockers)
+    for p in packages:
+        name,version=p["name"],p["version"]
+        require(bool(re.fullmatch(r"[A-Za-z0-9_+.-]+",name)) and not name.startswith("-")
+                and bool(re.fullmatch(r"[A-Za-z0-9_+.:~-]+",version)),"unsafe package identity")
+        specs.add(name+"="+version)
     return sorted(specs)
 
 def main():
@@ -66,6 +68,11 @@ def main():
     a=p.parse_args()
     frozen=Evidence(a.frozen)
     summary=frozen.json("qualification-summary.json",PINNED["qualification-summary.json"])
+    register=frozen.json("open-runtime-review.json",PINNED["open-runtime-review.json"])
+    blockers=[r for r in register["rows"] if r["inherited_blocker"]]
+    require(len(blockers)==len(EXPECTED) and
+            {(r["id"],r["package"],r["version"]) for r in blockers}==EXPECTED,
+            "frozen blocker inventory mismatch")
     linked=frozen.links(summary)
     stdlib=json.loads(linked["stdlib-usage-review.json"])
     build=json.loads(frozen.links(stdlib)["alpine/build-evidence.json"])
@@ -87,7 +94,7 @@ def main():
             and not r["source_package_hints"] for r in rows),
         "native_paths_with_frozen_sbom_hints":sum(bool(r["frozen_sbom_location_hints"]) for r in rows),
         "native_paths_with_matching_base_sbom_hints":sum(r["base_sbom_hint_applies_to_matching_bytes"] for r in rows),
-        "native_files":rows,"package_specs":candidate_packages(rows),
+        "native_files":rows,"package_specs":candidate_packages(rows,blockers),
         "verified_build_provenance":0,"independent_scanner_coverage":"UNVERIFIED",
         "verified_fixes":0,"verified_not_affected":0,"waivers":0,"security_gate":"BLOCKED",
         "production_admission":False,"research_admission":False,"release_authorized":False,

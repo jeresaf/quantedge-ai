@@ -32,7 +32,28 @@ class D13AcquisitionTests(unittest.TestCase):
             compare([{"path":"/a"},{"path":"/a"}],{},{"artifacts":[]})
 
     def test_package_inventory(self):
-        row={"source_packages":[{"name":"sqlite-libs","version":"3.54.1-r0"}]}
+        row={"source_package_hints":[{"name":"sqlite-libs","version":"3.54.1-r0"}]}
         self.assertEqual(candidate_packages([row,row]),["sqlite-libs=3.54.1-r0"])
         with self.assertRaises(ValueError):
-            candidate_packages([{"source_packages":[{"name":"--bad","version":"1"}]}])
+            candidate_packages([{"source_package_hints":[{"name":"--bad","version":"1"}]}])
+
+    def test_comparison_to_package_inventory(self):
+        rows=[{"path":"/lib/libsqlite3.so","sha256":H,
+               "source_packages":[{"name":"sqlite-libs","version":"3.54.1-r0"}],
+               "attribution_class":"APK_SOURCE_PATH_MATCH_ONLY","sbom_location_hints":[]},
+              {"path":"/usr/local/bin/python","sha256":H,
+               "source_packages":[],"attribution_class":"PYTHON_INSTALL_TREE_PATH_ONLY",
+               "sbom_location_hints":[]}]
+        compared=compare(rows,{},{"artifacts":[]})
+        self.assertEqual(candidate_packages(compared),["sqlite-libs=3.54.1-r0"])
+        blockers=[{"package":"busybox","version":"1.38.0-r9"},
+                  {"package":"busybox-binsh","version":"1.38.0-r9"},
+                  {"package":"ssl_client","version":"1.38.0-r9"},
+                  {"package":"sqlite-libs","version":"3.54.1-r0"}]
+        self.assertEqual(candidate_packages(compared,blockers),
+                         ["busybox-binsh=1.38.0-r9","busybox=1.38.0-r9",
+                          "sqlite-libs=3.54.1-r0","ssl_client=1.38.0-r9"])
+
+    def test_invalid_blocker_package_rejected(self):
+        with self.assertRaises(ValueError):
+            candidate_packages([], [{"package":"../busybox","version":"1.38.0-r9"}])

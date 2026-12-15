@@ -1,0 +1,9 @@
+# Phase 13A-P7 — consolidated prospective design acceptance
+
+P6 4b6446cc5de17d964d7e535d7cd08eeeae4a5f93 passed 12 visible push workflows. P7 combines six milestones in five contract modules. Checks regenerated fingerprints, links, assets/interval/costs/benchmarks, proposed slot counts, separate portfolio scope, zero authority, and existing protocol and reserved-period guards. Sixty fixture cases (16 accepted and 44 expected blocks), not economic evaluations or independent trials. Existing draft remains unchanged, 12 missing protocol references, no actual dates, source, provider, budget or model approved. Checks are consistency of trusted generated fixture reports, not authentication or full semantic validation of arbitrary external evidence. No execution or data access authorized.
+
+Hosted CI runs prospective regression discovery and retains repeated deterministic combined reports on Python 3.12/3.13. Full local operator acceptance (after hosted results) reuses existing disposable intelligence acceptance, then runs all prospective tests, component/combined reports and manifests on the exact clean revision:
+
+    bash deployment/prospective_acceptance.sh "$HOME/qe-prospective-acceptance-$(date -u +%Y%m%dT%H%M%SZ)"
+
+Use pinned existing shared Python environment, Docker Compose and existing required tools. Fresh external destination. Verify PROSPECTIVE_SHA256SUMS, INTELLIGENCE_SHA256SUMS, prospective/SHA256SUMS and underlying manifests at their respective directories. Keep raw evidence private. Expected PASS_LOCAL_DESIGN_FIXTURES_ONLY with promotion BLOCKED, not approval. No change to main, security or previously accepted intelligence branch. Existing independent security, custody, historical, protocol and budget decisions remain open. No real market data, provider invocation, API spend, economic evaluation or orders. Local full command not yet executed.

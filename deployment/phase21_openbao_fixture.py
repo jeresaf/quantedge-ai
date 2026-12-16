@@ -61,7 +61,7 @@ def qualify(binary,commit):
         config.write_text('disable_mlock = true\nui = false\napi_addr = "https://127.0.0.1:18200"\n'
                           'disable_clustering = true\nunsafe_allow_api_audit_creation = true\n'
                           'storage "inmem" {}\nlistener "tcp" {\n address = "127.0.0.1:18200"\n'
-                          ' tls_cert_file = "'+str(cert)+'"\n tls_key_file = "'+str(key)+'"\n tls_min_version = "tls13"\n}\n')
+                          ' tls_cert_file = "'+str(cert)+'"\n tls_key_file = "'+str(key)+'"\n tls_min_version = "tls13"\n tls_disable_client_certs = false\n}\n')
         ctx=ssl.create_default_context(cafile=str(cert));ctx.minimum_version=ctx.maximum_version=ssl.TLSVersion.TLSv1_3
         ctx.check_hostname=True
         with (root/"server.log").open("wb") as log:
@@ -133,6 +133,9 @@ def qualify(binary,commit):
                 check("short_ttl_initial_read","GET","/"+DATA,expiring)
                 time.sleep(4)
                 check("expired_gateway_denied","GET","/"+DATA,expiring,expected=(403,))
+                # Certificate-auth enrollment is separate from root-issued bearer-token tests.
+                from deployment.phase21_workload_identity import exercise
+                workload=exercise(root,cert,key,ctx,admin,check,private,value2)
                 check("root_revoke","POST","/auth/token/revoke-self",admin)
                 check("revoked_root_denied","GET","/sys/mounts",admin,expected=(403,))
                 require(audit.is_file() and 0<audit.stat().st_size<=16*LIMIT,"bounded audit required")
@@ -145,7 +148,7 @@ def qualify(binary,commit):
                         "cases":rows,"case_count":len(rows),"audit_event_count":len(events),
                         "audit_plaintext_fixture_material_found":False,"tls13_server_authentication":True,
                         "loopback_only_namespace":True,"actual_provider_credential_loaded":False,
-                        "provider_connected":False,"workload_identity":"NOT_ESTABLISHED",
+                        "provider_connected":False,"workload_identity":"ISOLATED_CERT_AUTH_FIXTURE_ONLY","workload_qualification":workload,
                         "provider_side_revocation":"NOT_TESTED","independent_D7":"BLOCKED",**AUTHORITY}
                 return dict(report,sha256=digest(report))
             finally:

@@ -159,6 +159,13 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--binary",type=Path,required=True)
     p.add_argument("--commit",required=True);p.add_argument("--output",type=Path,required=True);a=p.parse_args()
     r=qualify(a.binary,a.commit)
+    # Run separately initialized mandatory-mTLS fixture after optional listener exits.
+    from deployment.phase21_transport_identity import qualify as qualify_transport
+    r.pop("sha256")
+    r["transport_qualification"]=qualify_transport(a.binary,a.commit)
+    r["sha256"]=digest(r)
     with a.output.open("x") as f:f.write(canonical(r)+"\n")
-    print(canonical({k:r[k] for k in ("classification","candidate_commit","case_count","audit_event_count","independent_D7","promotion")}))
+    print(canonical({**{k:r[k] for k in ("classification","candidate_commit","case_count","audit_event_count","independent_D7","promotion")},
+                     "transport_case_count":r["transport_qualification"]["case_count"],
+                     "transport_backend_audit_event_count":r["transport_qualification"]["backend_audit_event_count"]}))
 if __name__=="__main__":main()

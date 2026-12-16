@@ -8,7 +8,7 @@ permissions:
 jobs:
   qualification:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -28,6 +28,10 @@ jobs:
           python -m unittest discover -s tests -p test_phase19_integration.py -v 2>&1 | tee "$out/tests.log"
           python -m quantedge.phase19_integration --output "$out/integration.json"
           python -c 'import json,sys;a,b=[json.load(open(x)) for x in sys.argv[1:]];assert a["promotion"]==b["promotion"]=="BLOCKED";assert len(b["http_checks"])==b["audit"]["total"]==10 and all(b["guards"].values()) and len(a["external_gate_blockers"])==9' "$out/inventory.json" "$out/integration.json"
+          python -m unittest discover -s tests -p test_phase19_security.py -v 2>&1 | tee "$out/security-tests.log"
+          ipin="$(sha256sum "$out/inventory.json" | cut -d' ' -f1)"
+          rpin="$(sha256sum "$out/integration.json" | cut -d' ' -f1)"
+          python -m quantedge.phase19_security --commit "$GITHUB_SHA" --inventory "$out/inventory.json" --inventory-pin "$ipin" --integration "$out/integration.json" --integration-pin "$rpin" --output "$out/security.json"
           (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

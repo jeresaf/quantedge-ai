@@ -1,8 +1,7 @@
 name: Phase 17 local control centre and role access
 on:
   push:
-    branches: ['codex/phase-17-control-centre']
-    paths: ['quantedge/control_centre.py','quantedge/control_read_models.py','quantedge/control_views.py','tests/test_control_centre.py','tests/test_control_read_models.py','tests/test_control_operations.py','deployment/phase17_browser.py','.github/workflows/phase17-control-centre.yml']
+    branches: ['codex/phase-17-control-centre','codex/phase-19-qualification']
   workflow_dispatch:
 permissions:
   contents: read

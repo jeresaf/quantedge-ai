@@ -1,8 +1,7 @@
 name: Phase 18 isolated dashboard and mutual TLS
 on:
   push:
-    branches: ['codex/phase-18-deployment']
-    paths: ['deployment/Dockerfile.dashboard','deployment/compose.dashboard.yaml','deployment/phase18_*.py','quantedge/private_dashboard.py','quantedge/operational_audit.py','tests/test_operational_audit.py','tests/test_dashboard_recovery.py','quantedge/dashboard_recovery.py','quantedge/phase18_report.py','tests/test_phase18_report.py','quantedge/control_*.py','quantedge/paper_risk_gateway.py','quantedge/intelligence_checkpoint.py','.github/workflows/phase18-private-dashboard.yml']
+    branches: ['codex/phase-18-deployment','codex/phase-19-qualification']
   workflow_dispatch:
 permissions:
   contents: read

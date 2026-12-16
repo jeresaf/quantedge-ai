@@ -1,7 +1,7 @@
 name: Phase 17 local control centre and role access
 on:
   push:
-    branches: ['codex/phase-17-control-centre','codex/phase-19-qualification','codex/phase-20-operational-admission']
+    branches: ['codex/phase-17-control-centre','codex/phase-19-qualification','codex/phase-20-operational-admission','codex/phase-21-operational-identity']
   workflow_dispatch:
 permissions:
   contents: read

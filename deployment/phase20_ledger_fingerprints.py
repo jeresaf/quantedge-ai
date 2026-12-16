@@ -24,18 +24,27 @@ ORIGINAL=(15636254158,15636671373,15637271891)
 ADDITIONAL={15635462491:("d2b9201cd02124654e6f42bc7ced21ab158ef0ad7dbb2f60ac129af53275f9c0",72555),
             15635242182:("7c26c1252ea168f8931cad1dfd870a16659e5fdd0ae2188f1e45d1b0be6d9cab",72695)}
 MAX=2*1024*1024
+LEDGERS={
+    15636254158:(143360,"6665a32b2d8c1af6e0badacfde7f24ea05ffae65b3a3c0d117619cf5022d4496"),
+    15636671373:(262144,"1e9a099389487241b674bac0d709cf59e4f42984b0bdbc7e16be21bd243c70d3"),
+    15637271891:(3731456,"2c7d44c50671fc4428e05ed82f75a43e859dc745cecbb9fa246819943ecc8709"),
+    15635242182:(270336,"ac1f3697b8f48c4d963ad50096ba9b5df6c5c62c9efe5cab9c73c98dfd36389f"),
+    15635462491:(262144,"d73e50fb3d0d850bab240e1724bc6f66caf3eb1c0e16ab589903d586cf5d55e5"),
+}
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 def read(path,size,pin):
     path=Path(path)
     require(path.is_file() and not path.is_symlink() and path.stat().st_size==size,"pinned archive size mismatch")
     raw=path.read_bytes();require(sha(raw)==pin,"pinned archive digest mismatch");return raw
-def ledger(raw):
+def ledger(raw,artifact_id):
+    require(artifact_id in LEDGERS,"unknown original ledger")
+    size,pin=LEDGERS[artifact_id]
     require(0<len(raw)<=MAX,"bounded archive required")
     with ZipFile(io.BytesIO(raw)) as z:
         matches=[m for m in z.infolist() if m.filename=="experiment.sqlite3"]
-        require(len(matches)==1 and not matches[0].is_dir() and 0<matches[0].file_size<=MAX,"standalone ledger required")
-        with z.open(matches[0]) as f: data=f.read(MAX+1)
-        require(len(data)==matches[0].file_size,"ledger size mismatch")
+        require(len(matches)==1 and not matches[0].is_dir() and matches[0].file_size==size,"standalone ledger required")
+        with z.open(matches[0]) as f: data=f.read(size+1)
+        require(len(data)==size and sha(data)==pin,"ledger size or fingerprint mismatch")
         return data
 def fingerprints(path):
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
@@ -62,7 +71,7 @@ def run(original,additional):
     records=[];campaigns={}
     with TemporaryDirectory() as d:
         for i,b in archives.items():
-            content=ledger(b);path=Path(d)/(str(i)+".db");path.write_bytes(content)
+            content=ledger(b,i);path=Path(d)/(str(i)+".db");path.write_bytes(content)
             metadata=fingerprints(path)
             for cid,row in metadata.items():campaigns.setdefault(cid,[]).append({"artifact_id":i,**row})
             records.append({"artifact_id":i,"archive_sha256":sha(b),"ledger_sha256":sha(content),"attempts":sum(r["attempts"] for r in metadata.values())})

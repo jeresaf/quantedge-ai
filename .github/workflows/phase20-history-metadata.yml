@@ -2,7 +2,7 @@ name: Phase 20 read-only historical metadata gap inventory
 on:
   push:
     branches: ['codex/phase-20-operational-admission']
-    paths: ['deployment/history_inventory.py','deployment/phase20_ledger_fingerprints.py','tests/test_history_inventory.py','.github/workflows/phase20-history-metadata.yml']
+    paths: ['deployment/history_inventory.py','deployment/phase20_ledger_fingerprints.py','deployment/phase20_adjacent_history.py','tests/test_phase20_history_bounds.py','tests/test_history_inventory.py','.github/workflows/phase20-history-metadata.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,9 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir "$RUNNER_TEMP/qe20-history"
-          python -m unittest discover -s tests -p test_history_inventory.py -v 2>&1 | tee "$RUNNER_TEMP/qe20-history/tests.log"
+          for suite in test_history_inventory.py test_phase20_history_bounds.py; do
+            python -m unittest discover -s tests -p "$suite" -v
+          done 2>&1 | tee "$RUNNER_TEMP/qe20-history/tests.log"
       - name: Read only historic workflow metadata
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,6 +34,7 @@ jobs:
           out="$RUNNER_TEMP/qe20-history"
           printf '%s\n' "$GITHUB_SHA" > "$out/commit.txt"
           python -m deployment.history_inventory "$out/metadata.json"
+          python -m deployment.phase20_adjacent_history "$out/adjacent.json"
       - name: Reconcile five pinned original ledger fingerprints
         env:
           GH_TOKEN: ${{ github.token }}

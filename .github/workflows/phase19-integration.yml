@@ -1,0 +1,37 @@
+name: Phase 19 candidate inventory and cross-component integration
+on:
+  push:
+    branches: ['codex/phase-19-qualification']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Inventory and integrated fixture qualification
+        run: |
+          set -euo pipefail
+          umask 077
+          export PYTHONDONTWRITEBYTECODE=1
+          out="$RUNNER_TEMP/phase19-integration"
+          mkdir "$out"
+          python -m quantedge.phase19_inventory --commit "$GITHUB_SHA" --output "$out/inventory.json"
+          python -m unittest discover -s tests -p test_phase19_integration.py -v 2>&1 | tee "$out/tests.log"
+          python -m quantedge.phase19_integration --output "$out/integration.json"
+          python -c 'import json,sys;a,b=[json.load(open(x)) for x in sys.argv[1:]];assert a["promotion"]==b["promotion"]=="BLOCKED";assert len(b["http_checks"])==b["audit"]["total"]==10 and all(b["guards"].values()) and len(a["external_gate_blockers"])==9' "$out/inventory.json" "$out/integration.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase19-integration-evidence
+          path: ${{ runner.temp }}/phase19-integration/
+          if-no-files-found: error

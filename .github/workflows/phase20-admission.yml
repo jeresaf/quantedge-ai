@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/qe20"
-          for suite in test_phase20_register.py test_secondary_runtime_review.py; do
+          for suite in test_phase20_register.py test_secondary_runtime_review.py test_phase20_archive_identity.py; do
             python -m unittest discover -s tests -p "$suite" -v
           done 2>&1 | tee "$RUNNER_TEMP/qe20/tests.log"
           python -m quantedge.phase20_register create --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/register.json"

@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from . import vulnerability_gate
+from . import vulnerability_gate,phase20_archive_identity as identity
 from .r7_advisory_scope_review import EXPECTED
 from quantedge.experiment_registry import canonical,digest
 from quantedge.point_in_time_fixture import AUTHORITY
@@ -22,12 +22,12 @@ def reconcile(root,commit):
     decision=vulnerability_gate.assess(tr)
     require(type(sy["artifacts"]) is list and len(sy["artifacts"])>0 and type(gr["matches"]) is list,"secondary scanner inventory required")
     image=build["image_id"]
-    require(re.fullmatch("sha256:[0-9a-f]{64}",image) is not None and
-            tr["Metadata"]["ImageID"]==sy["source"]["metadata"]["imageID"]==gr["source"]["target"]["imageID"]==image,
-            "scanner image identity mismatch")
     archive=(root/"image-archive.sha256").read_text().strip()
     require(re.fullmatch("[0-9a-f]{64}",archive) is not None and
             (root/"secondary-archive.sha256").read_text().split()[0]==archive,"archive identity mismatch")
+    witness,witness_hash=read(root,"archive-identity.json")
+    inspect,inspect_hash=read(root,"image-inspect.json")
+    binding=identity.bind(witness,inspect,image,archive,tr,sy,gr)
     secondary,secondary_hash=read(root,"secondary-review.json")
     require(secondary["image_id"]==image and secondary["evidence_sha256"]["syft.json"]==sh and
             secondary["evidence_sha256"]["grype.json"]==gh and secondary["coverage"]=="UNVERIFIED",
@@ -59,8 +59,21 @@ def reconcile(root,commit):
     remediation={"advisory":"DSA-6714-1","id":target,"candidate_version":shadow_version,
                  "installed_candidate_versions_verified":True,"scanner_occurrences":len(remaining),
                  "disposition":"PENDING_INDEPENDENT_REVIEW"}
+    source_raw=(root/"source-packages.tsv").read_bytes()
+    sources={(n,v):(source,sv) for n,v,source,sv in (line.split("\t") for line in source_raw.decode().splitlines())}
+    require(set(sources)==installed,"source package inventory mismatch")
+    groups={}
+    for r in rows.values():
+        key=(r["package"].split(":")[0],r["version"])
+        source,version=sources.get(key,("UNATTRIBUTED_OR_HISTORICAL",r["version"]))
+        k=(source,version)
+        group=groups.setdefault(k,{"source_package":source,"source_version":version,"findings":[]})
+        group["findings"].append({"id":r["id"],"package":r["package"],"installed_version":r["version"],
+                                  "engines":sorted({x["engine"] for x in r["observations"]}),
+                                  "reported_fix":any(x["reported_fix"] for x in r["observations"]),
+                                  "disposition":"OPEN_UNVERIFIED"})
     body={"classification":"PHASE20_CURRENT_RUNTIME_OBSERVATIONS_ONLY","candidate_commit":commit,
-          "image_id":build["image_id"],"base":build["resolved_base"],"image_archive_sha256":archive,"scan_hashes":{"build":bh,"trivy":th,"syft":sh,"grype":gh,"secondary":secondary_hash},
+          "image_id":build["image_id"],"base":build["resolved_base"],"image_archive_sha256":archive,"archive_config_id":binding["archive_config_id"],"archive_identity_witness_sha256":witness_hash,"source_package_inventory_sha256":hashlib.sha256(source_raw).hexdigest(),"source_package_review":[groups[k] for k in sorted(groups)],"scan_hashes":{"build":bh,"trivy":th,"syft":sh,"grype":gh,"secondary":secondary_hash,"image_inspect":inspect_hash},
           "installed_os_package_count":len(installed),"syft_artifact_count":len(sy["artifacts"]),
           "os_package_identity_gaps":coverage,"syft_deb_count":len(sy_names),"targeted_remediation":remediation,"trivy_counts":decision["counts"],"grype_matches":len(gr["matches"]),
           "historical_blocking_occurrences":len(EXPECTED),"review_rows":[rows[k] for k in sorted(rows)],

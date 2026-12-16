@@ -26,6 +26,7 @@ for scope in research dashboard; do
   trap 'rm -f "$archive"' EXIT
   docker save "$image" -o "$archive"
   sha256sum "$archive" | cut -d' ' -f1 > "$dir/image-archive.sha256"
+  python3 -m deployment.phase20_archive_identity "$archive" --inspect "$dir/image-inspect.json" --image "$image" --output "$dir/archive-identity.json"
   "$scanner" image --input "$archive" --skip-db-update --scanners vuln --list-all-pkgs --format json --output "$dir/vulnerabilities.json" --timeout 10m
   "$scanner" version > "$dir/trivy-version.txt"
   bash deployment/secondary_runtime_scan.sh "$secondary" "$archive" "$dir" deb

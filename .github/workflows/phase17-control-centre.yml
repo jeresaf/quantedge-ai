@@ -2,7 +2,7 @@ name: Phase 17 local control centre and role access
 on:
   push:
     branches: ['codex/phase-17-control-centre']
-    paths: ['quantedge/control_centre.py','quantedge/control_read_models.py','quantedge/control_views.py','tests/test_control_centre.py','tests/test_control_read_models.py','.github/workflows/phase17-control-centre.yml']
+    paths: ['quantedge/control_centre.py','quantedge/control_read_models.py','quantedge/control_views.py','tests/test_control_centre.py','tests/test_control_read_models.py','tests/test_control_operations.py','deployment/phase17_browser.py','.github/workflows/phase17-control-centre.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,10 +23,11 @@ jobs:
           umask 077
           out="$RUNNER_TEMP/phase17-control-centre"
           mkdir "$out"
-          for suite in test_control_centre.py test_control_read_models.py; do
+          for suite in test_control_centre.py test_control_read_models.py test_control_operations.py; do
             python -m unittest discover -s tests -p "$suite" -v
           done 2>&1 | tee "$out/tests.log"
-          (cd "$out"; sha256sum tests.log > SHA256SUMS; sha256sum --check SHA256SUMS)
+          PYTHONPATH=. python deployment/phase17_browser.py "$out" | tee "$out/browser.log"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

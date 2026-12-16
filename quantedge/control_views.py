@@ -56,3 +56,27 @@ def portfolio(snapshot):
                     ((r["symbol"],r["order_id"],r["side"],r["quantity"],r["price"],r["fee"]) for r in p["fills"])))
             +section("Shutdown and recovery",table("Verified fixture cases",("Case","Reason","Status","Reconciled","Restore equal"),
                     ((r["case"],r["reason"],r["status"],r["reconciled"],r["restored_equal"]) for r in p["recoveries"]))))
+
+def operations(snapshot,audit):
+    o=snapshot["overview"]
+    html=section("Operational evidence",definition((("Snapshot status",snapshot["snapshot_status"]),
+                ("Paper packet SHA-256",snapshot["packet_sha256"]),
+                ("Full research view available","research" in snapshot),
+                ("Source review vetoes",o["source_review_vetoes"]),
+                ("Verified recovery copies",o["verified_recovery_copies"]),
+                ("Live connectivity","Disabled"),("Emergency controls","Offline fixture CLI only"),
+                ("Production admission","Blocked"))))
+    if "portfolio" in snapshot:
+        html+=section("Recovery evidence",table("Retained shutdown journals",("Case","Status","Reason","Head"),
+                    ((r["case"],r["status"],r["reason"],r["head"]) for r in snapshot["portfolio"]["recoveries"])))
+    html+=section("Local request audit",'<p>Current process only. Bounded history; not a durable or independently authenticated security log. This request is recorded after rendering.</p>'
+                  +definition((("Requests recorded",audit["total"]),("Retained requests",audit["retained"])))
+                  +table("Recent request outcomes",("Sequence","Method","Route","Authenticated role","HTTP status"),
+                    ((r["sequence"],r["method"],r["route"],r["role"],r["status"]) for r in reversed(audit["events"]))))
+    return html
+
+def administration(routes,roles):
+    return (section("Read-only permission matrix",table("Role access",("Module",*roles),
+                    ((label,*("Allowed" if role in allowed else "Denied" for role in roles))
+                     for label,allowed in routes.values())))
+            +section("Administrative boundaries",'<p>Credentials are provisioned offline. No account mutations, task submission, provider configuration, order submission, emergency-stop activation or release controls are exposed by HTTP. Local Basic authentication is not production identity assurance.</p>'))

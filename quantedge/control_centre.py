@@ -7,6 +7,7 @@ import argparse
 import base64
 import binascii
 from getpass import getpass
+from collections import deque
 import hashlib
 import hmac
 from html import escape
@@ -29,6 +30,7 @@ ROUTES={"/":("Overview",ROLES),"/intelligence":("Intelligence",ROLES[1:]),
         "/research":("Research",ROLES[1:]),"/portfolio":("Portfolio and risk",ROLES),
         "/operations":("Operations",ROLES[1:]),"/administration":("Administration",ROLES[2:])}
 ITERATIONS=600000
+AUDIT_LIMIT=256
 CSP="default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 STYLE="""*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,sans-serif;background:#f3f5f8;color:#142136}
 header{background:#102238;color:#fff;padding:1.1rem 2rem}header p{margin:.25rem 0}header strong{font-size:1.25rem}
@@ -38,7 +40,7 @@ main{max-width:1140px;margin:auto;padding:1.5rem 2rem}h1{font-size:1.8rem;margin
 .notice{border:1px solid #b08a39;border-left:4px solid #92640b;background:#fff9e9;padding:1rem;margin:1rem 0}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem;margin:1rem 0}.metric{background:white;border:1px solid #ccd5df;border-radius:.45rem;padding:1rem}
 .metric strong{display:block;font-size:1.8rem;color:#102238}.metric span{display:block;color:#36485d}
-section{background:white;border:1px solid #ccd5df;border-radius:.45rem;padding:1rem;margin:1rem 0}
+section{min-width:0;overflow-wrap:anywhere;background:white;border:1px solid #ccd5df;border-radius:.45rem;padding:1rem;margin:1rem 0}
 dl{display:grid;grid-template-columns:minmax(120px,1fr) 2fr;gap:.5rem}dt{font-weight:600}dd{margin:0;overflow-wrap:anywhere}
 footer{max-width:1140px;margin:auto;padding:1rem 2rem;color:#36485d}a:focus-visible{outline:3px solid #ba6900;outline-offset:3px}
 .skip{position:absolute;left:-10000px}.skip:focus{left:1rem;top:1rem;background:white;padding:.5rem;z-index:2}
@@ -128,7 +130,7 @@ def verified_overview(root,pin):
 def metric(label,value):
     return '<div class="metric"><strong>'+escape(str(value))+'</strong><span>'+escape(label)+'</span></div>'
 
-def render(route,role,snapshot):
+def render(route,role,snapshot,audit=None):
     title=ROUTES[route][0]
     nav="".join('<a href="'+path+'"'+(' aria-current="page"' if route==path else '')+'>'+escape(label)+'</a>'
                 for path,(label,roles) in ROUTES.items() if role in roles)
@@ -145,6 +147,10 @@ def render(route,role,snapshot):
         content=control_views.research(snapshot)
     elif route=="/portfolio" and "portfolio" in snapshot:
         content=control_views.portfolio(snapshot)
+    elif route=="/operations":
+        content=control_views.operations(snapshot,audit or {"retained":0,"total":0,"events":[]})
+    elif route=="/administration":
+        content=control_views.administration(ROUTES,ROLES)
     elif route=="/portfolio":
         o=snapshot["overview"]
         content='<div class="metrics">'+metric("Simulated order transitions",o["nominal_order_transitions"])+metric("Shutdown scenarios",o["shutdown_cases"])+'</div>'
@@ -158,16 +164,26 @@ def render(route,role,snapshot):
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>'+escape(title)+' | QuantEdge AI</title><link rel="stylesheet" href="/style.css"></head><body>'
             '<a class="skip" href="#main">Skip to main content</a><header><strong>QuantEdge AI</strong><p>Intelligence control centre · '+escape(role)+'</p></header>'
-            '<nav aria-label="Primary">'+nav+'</nav><main id="main"><h1>'+escape(title)+'</h1>'
+            '<nav aria-label="Primary">'+nav+'</nav><main id="main" tabindex="-1"><h1>'+escape(title)+'</h1>'
             '<div class="notice"><strong>Offline fixture mode — admissions blocked</strong><p>No actual capital, real orders, model calls or economic evaluations.</p></div>'
-            +content+'</main><footer>Local read-only engineering interface · Phase 17A–E</footer></body></html>').encode("utf-8")
+            +content+'</main><footer>Local read-only engineering interface · Phase 17A–G</footer></body></html>').encode("utf-8")
 
 class LocalServer(HTTPServer):
     allow_reuse_address=False
     def __init__(self,port,credentials,snapshot):
         require(type(port) is int and 0<=port<=65535,"invalid loopback port")
         self.credentials=check_credentials(credentials);self.snapshot=snapshot
-        self.failures=[];super().__init__(("127.0.0.1",port),Handler)
+        self.failures=[];self.audit=deque(maxlen=AUDIT_LIMIT);self.audit_total=0
+        super().__init__(("127.0.0.1",port),Handler)
+    def record(self,method,path,role,status):
+        self.audit_total+=1
+        self.audit.append({"sequence":self.audit_total,
+                           "method":method if method in ("GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS","CONNECT","TRACE") else "OTHER",
+                           "route":path if path in ROUTES or path=="/style.css" else "UNRECOGNIZED",
+                           "role":role if role in ROLES else "UNAUTHENTICATED",
+                           "status":status})
+    def audit_view(self):
+        return {"retained":len(self.audit),"total":self.audit_total,"events":list(self.audit)}
     def get_request(self):
         conn,address=super().get_request();conn.settimeout(3);return conn,address
     def limited(self):
@@ -181,6 +197,7 @@ class Handler(BaseHTTPRequestHandler):
     sys_version=""
     def log_message(self,*args):pass
     def reply(self,status,body=b"",kind="text/plain; charset=utf-8",challenge=False):
+        self.server.record(getattr(self,"command",None),getattr(self,"path",None),getattr(self,"authenticated_role",None),status)
         self.send_response(status)
         self.send_header("Content-Type",kind);self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")
@@ -201,6 +218,7 @@ class Handler(BaseHTTPRequestHandler):
             and not self.headers.get_all("Transfer-Encoding")
             and self.headers.get_all("Content-Length") in (None,["0"]))
     def do_GET(self):
+        self.authenticated_role=None
         if not self.valid_request():self.reply(403,b"Request denied");return
         if self.server.limited():self.reply(429,b"Authentication temporarily limited");return
         headers=self.headers.get_all("Authorization") or []
@@ -208,11 +226,12 @@ class Handler(BaseHTTPRequestHandler):
         if role is None:
             if headers:self.server.failure()
             self.reply(401,b"Authentication required",challenge=True);return
+        self.authenticated_role=role
         if self.path=="/style.css":
             self.reply(200,STYLE.encode(),"text/css; charset=utf-8");return
         if self.path not in ROUTES:self.reply(404,b"Not found");return
         if role not in ROUTES[self.path][1]:self.reply(403,b"Role denied");return
-        self.reply(200,render(self.path,role,self.server.snapshot),"text/html; charset=utf-8")
+        self.reply(200,render(self.path,role,self.server.snapshot,self.server.audit_view()),"text/html; charset=utf-8")
     def do_HEAD(self):self.do_GET()
     def deny_method(self):self.reply(405,b"Read-only interface")
     do_POST=do_PUT=do_PATCH=do_DELETE=do_OPTIONS=do_CONNECT=do_TRACE=deny_method

@@ -1,0 +1,72 @@
+name: Phase 20 current runtime admission evidence
+on:
+  push:
+    branches: ['codex/phase-20-operational-admission']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Register and exact candidate inventory
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/qe20"
+          python -m unittest discover -s tests -p test_phase20_register.py -v 2>&1 | tee "$RUNNER_TEMP/qe20/tests.log"
+          python -m quantedge.phase20_register create --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/register.json"
+          python -m quantedge.phase19_inventory --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/inventory.json"
+      - name: Acquire previously pinned scanner assets
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/trivy-bin"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o "$RUNNER_TEMP/trivy.tar.gz"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
+          "$RUNNER_TEMP/trivy-bin/trivy" image --download-db-only
+          bash deployment/fetch_secondary_scanners.sh "$RUNNER_TEMP/secondary-bin"
+      - name: Scan two restricted Debian runtime images
+        run: bash deployment/phase20_runtime_scan.sh "$RUNNER_TEMP/qe20/runtime" "$RUNNER_TEMP/trivy-bin/trivy" "$RUNNER_TEMP/secondary-bin"
+      - name: Bind engineering evidence
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qe20"
+          pin() { sha256sum "$1" | cut -d' ' -f1; }
+          python -m quantedge.phase20_register collect "$out/register.json" --register-pin "$(pin "$out/register.json")" --gate D1 --kind RESEARCH_RUNTIME_SCAN --evidence "$out/runtime/research/phase20-review.json" --evidence-pin "$(pin "$out/runtime/research/phase20-review.json")" --output "$out/register-research.json"
+          python -m quantedge.phase20_register collect "$out/register-research.json" --register-pin "$(pin "$out/register-research.json")" --gate D3 --kind DASHBOARD_RUNTIME_SCAN --evidence "$out/runtime/dashboard/phase20-review.json" --evidence-pin "$(pin "$out/runtime/dashboard/phase20-review.json")" --output "$out/register-collected.json"
+          (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase20-runtime-admission-evidence
+          path: ${{ runner.temp }}/qe20/
+          if-no-files-found: error
+  attest:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: phase20-runtime-admission-evidence
+          path: evidence
+      - run: cd evidence && sha256sum --check SHA256SUMS
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+        with:
+          subject-path: evidence/SHA256SUMS
+      - name: Verify signed evidence manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify evidence/SHA256SUMS --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/phase20-admission.yml"

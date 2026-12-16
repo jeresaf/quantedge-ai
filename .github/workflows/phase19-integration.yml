@@ -1,7 +1,7 @@
 name: Phase 19 candidate inventory and cross-component integration
 on:
   push:
-    branches: ['codex/phase-19-qualification']
+    branches: ['codex/phase-19-qualification','codex/phase-20-operational-admission']
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,7 +1,7 @@
 name: Phase 18 isolated dashboard and mutual TLS
 on:
   push:
-    branches: ['codex/phase-18-deployment','codex/phase-19-qualification']
+    branches: ['codex/phase-18-deployment','codex/phase-19-qualification','codex/phase-20-operational-admission']
   workflow_dispatch:
 permissions:
   contents: read

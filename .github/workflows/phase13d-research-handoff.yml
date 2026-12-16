@@ -1,8 +1,7 @@
 name: Phase 13D historical custody and protocol handoff
 on:
   push:
-    branches: ['codex/phase-13d-d1-d3-runtime-evidence']
-    paths: ['deployment/d13_research_handoff.py','deployment/d13_recovery_preflight.py','tests/test_d13_research_handoff.py','tests/test_d13_recovery_preflight.py','.github/workflows/phase13d-research-handoff.yml']
+    branches: ['codex/phase-13d-d1-d3-runtime-evidence','codex/phase-20-operational-admission']
   workflow_dispatch:
 permissions:
   contents: read

@@ -21,6 +21,7 @@ import time
 from .experiment_registry import canonical,digest
 from .phase16_report import verify as verify_paper
 from .point_in_time_fixture import AUTHORITY
+from . import control_read_models,control_views
 
 CLASS="PHASE17_LOCAL_READ_ONLY_CONTROL_CENTRE"
 ROLES=("viewer","auditor","administrator")
@@ -41,7 +42,7 @@ section{background:white;border:1px solid #ccd5df;border-radius:.45rem;padding:1
 dl{display:grid;grid-template-columns:minmax(120px,1fr) 2fr;gap:.5rem}dt{font-weight:600}dd{margin:0;overflow-wrap:anywhere}
 footer{max-width:1140px;margin:auto;padding:1rem 2rem;color:#36485d}a:focus-visible{outline:3px solid #ba6900;outline-offset:3px}
 .skip{position:absolute;left:-10000px}.skip:focus{left:1rem;top:1rem;background:white;padding:.5rem;z-index:2}
-@media(max-width:600px){header,nav,main,footer{padding:1rem}dl{display:block}dd{margin-bottom:.8rem}}
+table{border-collapse:collapse;width:100%;font-size:.9rem}caption{text-align:left;font-weight:600;margin:.5rem 0}th,td{padding:.55rem;text-align:left;border-bottom:1px solid #ccd5df;overflow-wrap:anywhere}th{background:#f3f5f8}.table-scroll{overflow-x:auto;max-width:100%}.table-scroll:focus-visible{outline:3px solid #ba6900}\n@media(max-width:600px){header,nav,main,footer{padding:1rem}dl{display:block}dd{margin-bottom:.8rem}}
 """
 
 def require(ok,message):
@@ -138,6 +139,12 @@ def render(route,role,snapshot):
             ("Allocation scenarios","allocation_scenarios"),("Allocation vetoes","allocation_vetoes"),
             ("Simulated fills","nominal_simulated_fills"),("Verified recovery copies","verified_recovery_copies")) )+'</div>'
         content+='<section><h2>Retained evidence</h2><dl><dt>Status</dt><dd>Verified at startup</dd><dt>Packet digest</dt><dd>'+escape(snapshot["packet_sha256"])+'</dd></dl><p>Not a live feed. Restart with a new trusted packet pin to load another snapshot.</p></section>'
+    elif route=="/intelligence" and "intelligence" in snapshot:
+        content=control_views.intelligence(snapshot)
+    elif route=="/research" and "research" in snapshot:
+        content=control_views.research(snapshot)
+    elif route=="/portfolio" and "portfolio" in snapshot:
+        content=control_views.portfolio(snapshot)
     elif route=="/portfolio":
         o=snapshot["overview"]
         content='<div class="metrics">'+metric("Simulated order transitions",o["nominal_order_transitions"])+metric("Shutdown scenarios",o["shutdown_cases"])+'</div>'
@@ -153,7 +160,7 @@ def render(route,role,snapshot):
             '<a class="skip" href="#main">Skip to main content</a><header><strong>QuantEdge AI</strong><p>Intelligence control centre · '+escape(role)+'</p></header>'
             '<nav aria-label="Primary">'+nav+'</nav><main id="main"><h1>'+escape(title)+'</h1>'
             '<div class="notice"><strong>Offline fixture mode — admissions blocked</strong><p>No actual capital, real orders, model calls or economic evaluations.</p></div>'
-            +content+'</main><footer>Local read-only engineering interface · Phase 17A–B</footer></body></html>').encode("utf-8")
+            +content+'</main><footer>Local read-only engineering interface · Phase 17A–E</footer></body></html>').encode("utf-8")
 
 class LocalServer(HTTPServer):
     allow_reuse_address=False
@@ -217,6 +224,7 @@ def main():
     a=sub.add_parser("provision");a.add_argument("credentials",type=Path)
     a=sub.add_parser("serve");a.add_argument("--credentials",type=Path,required=True)
     a.add_argument("--bundle",type=Path,required=True);a.add_argument("--sha256",required=True)
+    a.add_argument("--research-packet",type=Path);a.add_argument("--research-sha256")
     a.add_argument("--port",type=int,default=8765)
     args=parser.parse_args()
     if args.action=="provision":
@@ -228,7 +236,9 @@ def main():
         provision(args.credentials,passwords)
     else:
         credentials=load_credentials(args.credentials)
-        snapshot=verified_overview(args.bundle,args.sha256)
+        require((args.research_packet is None)==(args.research_sha256 is None),"research packet and pin must be supplied together")
+        snapshot=(control_read_models.load(args.bundle,args.sha256,args.research_packet,args.research_sha256)
+                  if args.research_packet is not None else verified_overview(args.bundle,args.sha256))
         with LocalServer(args.port,credentials,snapshot) as server:
             print("Local read-only dashboard: http://127.0.0.1:"+str(server.server_port),flush=True)
             try:server.serve_forever()

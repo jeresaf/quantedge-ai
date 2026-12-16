@@ -2,7 +2,7 @@ name: Phase 18 isolated dashboard and mutual TLS
 on:
   push:
     branches: ['codex/phase-18-deployment']
-    paths: ['deployment/Dockerfile.dashboard','deployment/compose.dashboard.yaml','deployment/phase18_*.py','quantedge/private_dashboard.py','quantedge/operational_audit.py','tests/test_operational_audit.py','tests/test_dashboard_recovery.py','quantedge/dashboard_recovery.py','quantedge/control_*.py','quantedge/paper_risk_gateway.py','quantedge/intelligence_checkpoint.py','.github/workflows/phase18-private-dashboard.yml']
+    paths: ['deployment/Dockerfile.dashboard','deployment/compose.dashboard.yaml','deployment/phase18_*.py','quantedge/private_dashboard.py','quantedge/operational_audit.py','tests/test_operational_audit.py','tests/test_dashboard_recovery.py','quantedge/dashboard_recovery.py','quantedge/phase18_report.py','tests/test_phase18_report.py','quantedge/control_*.py','quantedge/paper_risk_gateway.py','quantedge/intelligence_checkpoint.py','.github/workflows/phase18-private-dashboard.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -114,9 +114,23 @@ jobs:
           docker exec "$cid" python -c 'import sqlite3; c=sqlite3.connect("/audit/requests.db");c.execute("UPDATE event SET record=? WHERE seq=1",("{}",));c.commit();c.close()'
           docker exec --user 10002:10002 "$cid" python -c 'from deployment.phase18_private_probe import call; assert call("approved",path="/healthz")[0]==503; assert call("approved")[0]==503; print("AUDIT_CORRUPTION_FAIL_CLOSED")' > "$out/corruption.txt"
           (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+          consolidated="$RUNNER_TEMP/qe18-consolidated"
+          mkdir "$consolidated"
+          python -m unittest discover -s tests -p test_phase18_report.py -v 2>&1 | tee "$consolidated/tests.log"
+          mpin="$(sha256sum "$out/SHA256SUMS" | cut -d' ' -f1)"
+          python -m quantedge.phase18_report "$out" --manifest-pin "$mpin" --output "$consolidated/qualification.json"
+          python -m quantedge.phase18_report "$out" --manifest-pin "$mpin" --output "$consolidated/repeated.json"
+          cmp "$consolidated/qualification.json" "$consolidated/repeated.json"
+          (cd "$consolidated"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: phase18-private-dashboard-evidence
           path: ${{ runner.temp }}/qe18-evidence/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase18-consolidated-report
+          path: ${{ runner.temp }}/qe18-consolidated/
           if-no-files-found: error

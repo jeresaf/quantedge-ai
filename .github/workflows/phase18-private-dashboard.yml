@@ -2,7 +2,7 @@ name: Phase 18 isolated dashboard and mutual TLS
 on:
   push:
     branches: ['codex/phase-18-deployment']
-    paths: ['deployment/Dockerfile.dashboard','deployment/compose.dashboard.yaml','deployment/phase18_*.py','quantedge/private_dashboard.py','quantedge/control_*.py','quantedge/paper_risk_gateway.py','quantedge/intelligence_checkpoint.py','.github/workflows/phase18-private-dashboard.yml']
+    paths: ['deployment/Dockerfile.dashboard','deployment/compose.dashboard.yaml','deployment/phase18_*.py','quantedge/private_dashboard.py','quantedge/operational_audit.py','tests/test_operational_audit.py','quantedge/control_*.py','quantedge/paper_risk_gateway.py','quantedge/intelligence_checkpoint.py','.github/workflows/phase18-private-dashboard.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,12 +26,13 @@ jobs:
           out="$RUNNER_TEMP/qe18-evidence"
           mkdir "$out"
           export PYTHONPATH=.
+          python -m unittest discover -s tests -p test_operational_audit.py -v 2>&1 | tee "$out/audit-tests.log"
           python deployment/phase18_prepare.py "$root" > "$out/pins.json"
-          export QE18_EVIDENCE_DIR="$root/evidence" QE18_SERVER_DIR="$root/server" QE18_CLIENT_DIR="$root/client"
+          export QE18_EVIDENCE_DIR="$root/evidence" QE18_SERVER_DIR="$root/server" QE18_CLIENT_DIR="$root/client" QE18_AUDIT_DIR="$root/audit"
           export QE18_PAPER_PIN="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["paper_pin"])' "$out/pins.json")"
           export QE18_RESEARCH_PIN="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["research_pin"])' "$out/pins.json")"
           export QE18_CLIENT_PIN="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["client_pin"])' "$out/pins.json")"
-          sudo chown -R 10001:10001 "$QE18_EVIDENCE_DIR" "$QE18_SERVER_DIR"
+          sudo chown -R 10001:10001 "$QE18_EVIDENCE_DIR" "$QE18_SERVER_DIR" "$QE18_AUDIT_DIR"
           sudo chown -R 10002:10002 "$QE18_CLIENT_DIR"
           compose=(docker compose -f deployment/compose.dashboard.yaml)
           trap '"${compose[@]}" down; sudo rm -rf "$root"' EXIT
@@ -50,6 +51,23 @@ jobs:
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$cid")" = true
           docker exec "$cid" python -c 'from deployment.phase18_private_probe import environment;import os;environment(10001);assert not os.access("/client/approved.key",os.R_OK);assert not os.access("/evidence/bundle/packet.json",os.W_OK);assert not os.access("/server/credentials.json",os.W_OK)'
           docker exec --user 10002:10002 "$cid" python -m deployment.phase18_private_probe | tee "$out/probe.json"
+          audit_args=(/audit/requests.db --paper-pin "$QE18_PAPER_PIN" --research-pin "$QE18_RESEARCH_PIN" --client-pin "$QE18_CLIENT_PIN")
+          docker exec "$cid" python -m quantedge.operational_audit "${audit_args[@]}" > "$out/audit-before.json"
+          "${compose[@]}" restart dashboard
+          for i in $(seq 1 90); do
+            if [ "$(docker logs "$cid" 2>&1 | grep -c PRIVATE_DASHBOARD_READY || true)" -ge 2 ]; then break; fi
+            test "$(docker inspect -f '{{.State.Running}}' "$cid")" = true
+            sleep 1
+          done
+          test "$(docker logs "$cid" 2>&1 | grep -c PRIVATE_DASHBOARD_READY)" -ge 2
+          docker exec "$cid" python -m quantedge.operational_audit "${audit_args[@]}" > "$out/audit-reopened.json"
+          cmp "$out/audit-before.json" "$out/audit-reopened.json"
+          docker exec --user 10002:10002 "$cid" python -m deployment.phase18_private_probe > "$out/probe-restart.json"
+          docker exec "$cid" python -m quantedge.operational_audit "${audit_args[@]}" > "$out/audit-after.json"
+          python -c 'import json,sys;a,b=[json.load(open(x)) for x in sys.argv[1:]];assert b["total"]>a["total"] and b["events"][:a["total"]]==a["events"]' "$out/audit-before.json" "$out/audit-after.json"
+          # Tamper disposable journal and verify failure closes the HTTP boundary.
+          docker exec "$cid" python -c 'import sqlite3; c=sqlite3.connect("/audit/requests.db");c.execute("UPDATE event SET record=? WHERE seq=1",("{}",));c.commit();c.close()'
+          docker exec --user 10002:10002 "$cid" python -c 'from deployment.phase18_private_probe import call; assert call("approved",path="/healthz")[0]==503; assert call("approved")[0]==503; print("AUDIT_CORRUPTION_FAIL_CLOSED")' > "$out/corruption.txt"
           (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

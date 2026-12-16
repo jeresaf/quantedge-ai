@@ -198,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def reply(self,status,body=b"",kind="text/plain; charset=utf-8",challenge=False):
         self.server.record(getattr(self,"command",None),getattr(self,"path",None),getattr(self,"authenticated_role",None),status)
+        self.send_reply(status,body,kind,challenge)
+    def send_reply(self,status,body,kind,challenge):
         self.send_response(status)
         self.send_header("Content-Type",kind);self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")

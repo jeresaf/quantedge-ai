@@ -69,7 +69,10 @@ def operations(snapshot,audit):
     if "portfolio" in snapshot:
         html+=section("Recovery evidence",table("Retained shutdown journals",("Case","Status","Reason","Head"),
                     ((r["case"],r["status"],r["reason"],r["head"]) for r in snapshot["portfolio"]["recoveries"])))
-    html+=section("Local request audit",'<p>Current process only. Bounded history; not a durable or independently authenticated security log. This request is recorded after rendering.</p>'
+    note=("Persistent local journal. Bounded history; no independent rollback protection." if audit.get("persistent") else "Current process only. Bounded history; not a durable or independently authenticated security log.")
+    if audit.get("persistent"):
+        html+=section("Operational alerts",definition((("Audit head",audit["head"]),("Alert status",", ".join(audit["alerts"]) or "None"))))
+    html+=section("Local request audit",'<p>'+cell(note)+' This request is recorded after rendering.</p>'
                   +definition((("Requests recorded",audit["total"]),("Retained requests",audit["retained"])))
                   +table("Recent request outcomes",("Sequence","Method","Route","Authenticated role","HTTP status"),
                     ((r["sequence"],r["method"],r["route"],r["role"],r["status"]) for r in reversed(audit["events"]))))

@@ -35,4 +35,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    command: ["--credentials","/server/credentials.json","--bundle","/evidence/bundle","--sha256","${QE18_PAPER_PIN:?set paper pin}","--research-packet","/evidence/research.json","--research-sha256","${QE18_RESEARCH_PIN:?set research pin}","--cert","/server/server.pem","--key","/server/server.key","--ca","/server/ca.pem","--client-pin","${QE18_CLIENT_PIN:?set client pin}"]
+      - type: bind
+        source: ${QE18_AUDIT_DIR:?set private audit directory}
+        target: /audit
+        bind:
+          create_host_path: false
+    command: ["--audit","/audit/requests.db","--credentials","/server/credentials.json","--bundle","/evidence/bundle","--sha256","${QE18_PAPER_PIN:?set paper pin}","--research-packet","/evidence/research.json","--research-sha256","${QE18_RESEARCH_PIN:?set research pin}","--cert","/server/server.pem","--key","/server/server.key","--ca","/server/ca.pem","--client-pin","${QE18_CLIENT_PIN:?set client pin}"]

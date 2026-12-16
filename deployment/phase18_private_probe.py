@@ -37,7 +37,8 @@ def main():
     environment(10002)
     require(not os.access("/server/credentials.json",os.R_OK)
             and not os.access("/server/server.key",os.R_OK)
-            and not os.access("/evidence/bundle/packet.json",os.R_OK),"client can read server material")
+            and not os.access("/evidence/bundle/packet.json",os.R_OK)
+            and not os.access("/audit/requests.db",os.R_OK),"client can read server material")
     for pair in (None,"other"):
         try:call(pair)
         except (OSError,http.client.HTTPException):pass
@@ -48,7 +49,14 @@ def main():
     require(call("approved","auditor","/research")[0]==200,"auditor research denied")
     require(call("approved","administrator","/administration")[0]==200,"admin route denied")
     require(call("approved","administrator","/operations","POST")[0]==405,"write route exposed")
-    print(canonical({"classification":"ISOLATED_PRIVATE_DASHBOARD_FIXTURE_ONLY",
+    require(call("approved",path="/healthz")[0]==200,"health failed")
+    require(call("approved",path="/readyz")[0]==200,"readiness failed")
+    require(call("approved",path="/metrics")[0]==403,"viewer metrics bypass")
+    status,body=call("approved","auditor","/metrics")
+    metrics=json.loads(body)
+    require(status==200 and metrics["status"]=="READY" and metrics["audit_count"]>=9
+            and set(("TLS_DENIALS","ACCESS_DENIALS","WRITE_DENIED"))<=set(metrics["alerts"]), "audit metrics mismatch")
+    print(canonical({"metrics":metrics,"classification":"ISOLATED_PRIVATE_DASHBOARD_FIXTURE_ONLY",
                      "tls_version":"TLSv1.3","client_certificate_pin_enforced":True,
                      "anonymous_denied":True,"other_ca_valid_client_denied":True,
                      "role_checks":4,"write_denied":True,"runtime_uid":10002,

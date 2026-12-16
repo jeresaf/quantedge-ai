@@ -1,0 +1,60 @@
+name: Phase 16 paper emergency shutdown and recovery
+on:
+  push:
+    branches: ['codex/phase-16-portfolio-risk']
+    paths: ['quantedge/paper_shutdown_recovery.py','tests/test_paper_shutdown_recovery.py','.github/workflows/phase16-shutdown.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Loss latches and pinned recovery qualification
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/phase16-shutdown"
+          mkdir "$out"
+          python -m unittest discover -s tests -p test_paper_shutdown_recovery.py -v 2>&1 | tee "$out/tests.log"
+          source="$RUNNER_TEMP/shutdown-agents.db"
+          python -m quantedge.agent_queue create "$source" >/dev/null
+          python -m quantedge.agent_queue submit "$source" paper-gate --scenario nominal --routing-policy split-v1 >/dev/null
+          python -m quantedge.agent_queue parallel "$source" --limit 10 --workers 2 > "$out/agents.json"
+          head="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["queue"]["tasks"][0]["head"])' "$out/agents.json")"
+          python -m quantedge.agent_memory refresh "$source" >/dev/null
+          python -m quantedge.agent_collaboration refresh "$source" >/dev/null
+          python -m quantedge.agent_collaboration review "$source" paper-gate --head "$head" --recommendation DESIGN_COMPLETE_ONLY > "$out/review.json"
+          for case in manual daily weekly drawdown; do
+            db="$RUNNER_TEMP/$case-shutdown.db"
+            recovered="$RUNNER_TEMP/$case-recovered.db"
+            python -m quantedge.paper_shutdown_recovery policy "$source" --source-head "$head" --case "$case" > "$out/$case-policy.json"
+            pin="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$out/$case-policy.json")"
+            opts=(--source-head "$head" --case "$case" --pin "$pin")
+            python -m quantedge.paper_shutdown_recovery create "$source" "$db" "${opts[@]}" >/dev/null
+            if [ "$case" = manual ]; then
+              python -m quantedge.paper_shutdown_recovery drain "$source" "$db" "${opts[@]}" --limit 4 > "$out/manual-partial.json"
+              partial="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["head"])' "$out/manual-partial.json")"
+              python -m quantedge.paper_shutdown_recovery stop "$source" "$db" "${opts[@]}" --head "$partial" > "$out/$case-final.json"
+            else
+              python -m quantedge.paper_shutdown_recovery drain "$source" "$db" "${opts[@]}" > "$out/$case-final.json"
+            fi
+            final="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["head"])' "$out/$case-final.json")"
+            python -m quantedge.paper_shutdown_recovery recover "$source" "$db" "$recovered" "${opts[@]}" --head "$final" > "$out/$case-recovered.json"
+            cmp "$out/$case-final.json" "$out/$case-recovered.json"
+          done
+          python -c 'import json,sys;r=[json.load(open(p)) for p in sys.argv[1:]];assert [x["state"]["shutdown_reason"] for x in r]==["OPERATOR_EMERGENCY_STOP","DAILY_LOSS","WEEKLY_LOSS","MAX_DRAWDOWN"];assert all(x["status"]=="HALTED" and x["accounting"]["reconciled"] and x["economic_evaluations"]==x["real_orders"]==0 for x in r)' "$out/manual-final.json" "$out/daily-final.json" "$out/weekly-final.json" "$out/drawdown-final.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase16-shutdown-evidence
+          path: ${{ runner.temp }}/phase16-shutdown/
+          if-no-files-found: error

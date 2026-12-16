@@ -1,0 +1,38 @@
+services:
+  dashboard:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile.dashboard
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    pids_limit: 64
+    mem_limit: 768m
+    cpus: 1.0
+    restart: "no"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    volumes:
+      - type: bind
+        source: ${QE18_EVIDENCE_DIR:?set fixture evidence directory}
+        target: /evidence
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${QE18_SERVER_DIR:?set private server material directory}
+        target: /server
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${QE18_CLIENT_DIR:?set private fixture client directory}
+        target: /client
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["--credentials","/server/credentials.json","--bundle","/evidence/bundle","--sha256","${QE18_PAPER_PIN:?set paper pin}","--research-packet","/evidence/research.json","--research-sha256","${QE18_RESEARCH_PIN:?set research pin}","--cert","/server/server.pem","--key","/server/server.key","--ca","/server/ca.pem","--client-pin","${QE18_CLIENT_PIN:?set client pin}"]

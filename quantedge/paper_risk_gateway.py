@@ -30,7 +30,7 @@ def seal(body):return dict(body,sha256=digest(body))
 def source(path,scenario,head):
     require(type(scenario) is str and scenario in SCENARIOS,"fixed source scenario required")
     require(q.hex64(head),"exact source head required")
-    with closing(connect(path)) as db,db:
+    with closing(connect(path,read_only=True)) as db,db:
         db.execute("BEGIN");q.check(db)
         spec,state=q.read_task(db,TASK)
         records,_,_,_=c.mailbox(db)

@@ -11,8 +11,9 @@ from .intelligence_architecture import rehearse,SCENARIOS
 CLASSIFICATION="SYNTHETIC_PERSISTED_ROUTING_ONLY"
 SCHEMA=1
 
-def connect(path):
-    return sqlite3.connect(Path(path).resolve().as_uri()+"?mode=rw",uri=True,timeout=5)
+def connect(path,*,read_only=False):
+    if type(read_only) is not bool:raise ValueError("boolean read-only flag required")
+    return sqlite3.connect(Path(path).resolve().as_uri()+("?mode=ro" if read_only else "?mode=rw"),uri=True,timeout=5)
 
 def cancel_receipt(plan,events):
     previous=events[-1]["sha256"] if events else digest(plan["task"])

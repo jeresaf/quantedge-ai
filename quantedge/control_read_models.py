@@ -29,7 +29,7 @@ def agent_view(root,packet):
     output=[]
     for scenario in paper.SOURCES:
         path=paper.journal(root,"source-"+scenario)
-        with closing(connect(path)) as db,db:
+        with closing(connect(path,read_only=True)) as db,db:
             db.execute("PRAGMA query_only=ON");db.execute("BEGIN");q.check(db)
             _,state=q.read_task(db,"paper-gate")
             records,messages,acks,_=c.mailbox(db);reviews=c.verified_reviews(db,records)

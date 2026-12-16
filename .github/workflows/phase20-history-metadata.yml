@@ -2,7 +2,7 @@ name: Phase 20 read-only historical metadata gap inventory
 on:
   push:
     branches: ['codex/phase-20-operational-admission']
-    paths: ['deployment/history_inventory.py','tests/test_history_inventory.py','.github/workflows/phase20-history-metadata.yml']
+    paths: ['deployment/history_inventory.py','deployment/phase20_ledger_fingerprints.py','tests/test_history_inventory.py','.github/workflows/phase20-history-metadata.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,18 @@ jobs:
           out="$RUNNER_TEMP/qe20-history"
           printf '%s\n' "$GITHUB_SHA" > "$out/commit.txt"
           python -m deployment.history_inventory "$out/metadata.json"
+      - name: Reconcile five pinned original ledger fingerprints
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qe20-history"
+          private="$(mktemp -d)"
+          trap 'rm -rf "$private"' EXIT
+          for id in 15641593552 15635462491 15635242182; do
+            (ulimit -f 4096; timeout 120 gh api --method GET "repos/${{ github.repository }}/actions/artifacts/$id/zip" > "$private/$id.zip")
+          done
+          python -m deployment.phase20_ledger_fingerprints --original "$private/15641593552.zip" --additional "$private" --output "$out/ledger-fingerprints.json"
           (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

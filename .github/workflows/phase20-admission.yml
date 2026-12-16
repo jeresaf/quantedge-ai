@@ -26,6 +26,16 @@ jobs:
           done 2>&1 | tee "$RUNNER_TEMP/qe20/tests.log"
           python -m quantedge.phase20_register create --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/register.json"
           python -m quantedge.phase19_inventory --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/inventory.json"
+      - name: Exercise actual Debian version comparator
+        run: |
+          python - <<'PY'
+          from deployment.phase20_review_queue import advisory_status
+          def check(installed,fixed,expected):
+              tracker={"shadow":{"CVE-fixture":{"releases":{"trixie":{"status":"resolved","fixed_version":fixed}}}}}
+              assert advisory_status(tracker,"shadow",installed,"CVE-fixture")["assessment"]==expected
+          check("1:4.17.4-2","1:4.17.5-0+deb13u1","TRACKER_REPORTS_NEWER_FIX")
+          check("1:4.17.5-0+deb13u1","1:4.17.5-0+deb13u1","TRACKER_REPORTS_INSTALLED_FIXED")
+          PY
       - name: Acquire previously pinned scanner assets
         run: |
           set -euo pipefail

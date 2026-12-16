@@ -1,0 +1,41 @@
+name: Phase 20 read-only historical metadata gap inventory
+on:
+  push:
+    branches: ['codex/phase-20-operational-admission']
+    paths: ['deployment/history_inventory.py','tests/test_history_inventory.py','.github/workflows/phase20-history-metadata.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Verify metadata reconciliation guards
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/qe20-history"
+          python -m unittest discover -s tests -p test_history_inventory.py -v 2>&1 | tee "$RUNNER_TEMP/qe20-history/tests.log"
+      - name: Read only historic workflow metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qe20-history"
+          printf '%s\n' "$GITHUB_SHA" > "$out/commit.txt"
+          python -m deployment.history_inventory "$out/metadata.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase20-historical-metadata-gaps
+          path: ${{ runner.temp }}/qe20-history/
+          if-no-files-found: error

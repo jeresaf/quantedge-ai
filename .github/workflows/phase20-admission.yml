@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/qe20"
-          for suite in test_phase20_register.py test_secondary_runtime_review.py test_phase20_archive_identity.py; do
+          for suite in test_phase20_register.py test_secondary_runtime_review.py test_phase20_archive_identity.py test_phase20_review_queue.py; do
             python -m unittest discover -s tests -p "$suite" -v
           done 2>&1 | tee "$RUNNER_TEMP/qe20/tests.log"
           python -m quantedge.phase20_register create --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/register.json"
@@ -37,13 +37,19 @@ jobs:
           bash deployment/fetch_secondary_scanners.sh "$RUNNER_TEMP/secondary-bin"
       - name: Scan two restricted Debian runtime images
         run: bash deployment/phase20_runtime_scan.sh "$RUNNER_TEMP/qe20/runtime" "$RUNNER_TEMP/trivy-bin/trivy" "$RUNNER_TEMP/secondary-bin"
+      - name: Cross-check both exact runtime inventories against Debian advisories
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 --max-filesize 134217728 https://security-tracker.debian.org/tracker/data/json -o "$RUNNER_TEMP/debian-tracker.json"
+          python -m deployment.phase20_review_queue "$RUNNER_TEMP/qe20/runtime" --tracker "$RUNNER_TEMP/debian-tracker.json" --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/reviewer-queue.json"
       - name: Bind engineering evidence
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/qe20"
           pin() { sha256sum "$1" | cut -d' ' -f1; }
           python -m quantedge.phase20_register collect "$out/register.json" --register-pin "$(pin "$out/register.json")" --gate D1 --kind RESEARCH_RUNTIME_SCAN --evidence "$out/runtime/research/phase20-review.json" --evidence-pin "$(pin "$out/runtime/research/phase20-review.json")" --output "$out/register-research.json"
-          python -m quantedge.phase20_register collect "$out/register-research.json" --register-pin "$(pin "$out/register-research.json")" --gate D3 --kind DASHBOARD_RUNTIME_SCAN --evidence "$out/runtime/dashboard/phase20-review.json" --evidence-pin "$(pin "$out/runtime/dashboard/phase20-review.json")" --output "$out/register-collected.json"
+          python -m quantedge.phase20_register collect "$out/register-research.json" --register-pin "$(pin "$out/register-research.json")" --gate D3 --kind DASHBOARD_RUNTIME_SCAN --evidence "$out/runtime/dashboard/phase20-review.json" --evidence-pin "$(pin "$out/runtime/dashboard/phase20-review.json")" --output "$out/register-two-scans.json"
+          python -m quantedge.phase20_register collect "$out/register-two-scans.json" --register-pin "$(pin "$out/register-two-scans.json")" --gate D1 --kind VENDOR_REVIEW_QUEUE --evidence "$out/reviewer-queue.json" --evidence-pin "$(pin "$out/reviewer-queue.json")" --output "$out/register-collected.json"
           (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

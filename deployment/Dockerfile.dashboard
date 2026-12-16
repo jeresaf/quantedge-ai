@@ -9,6 +9,7 @@ COPY quantedge /app/quantedge
 COPY deployment/protocol_review.py /app/deployment/protocol_review.py
 COPY evidence/prospective-protocol-draft-v1.json /app/evidence/prospective-protocol-draft-v1.json
 COPY deployment/phase18_private_probe.py /app/deployment/phase18_private_probe.py
+COPY deployment/phase18_workload.py /app/deployment/phase18_workload.py
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
 ENTRYPOINT ["python","-m","quantedge.private_dashboard"]

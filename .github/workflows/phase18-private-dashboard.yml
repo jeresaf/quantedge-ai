@@ -2,14 +2,14 @@ name: Phase 18 isolated dashboard and mutual TLS
 on:
   push:
     branches: ['codex/phase-18-deployment']
-    paths: ['deployment/Dockerfile.dashboard','deployment/compose.dashboard.yaml','deployment/phase18_*.py','quantedge/private_dashboard.py','quantedge/operational_audit.py','tests/test_operational_audit.py','quantedge/control_*.py','quantedge/paper_risk_gateway.py','quantedge/intelligence_checkpoint.py','.github/workflows/phase18-private-dashboard.yml']
+    paths: ['deployment/Dockerfile.dashboard','deployment/compose.dashboard.yaml','deployment/phase18_*.py','quantedge/private_dashboard.py','quantedge/operational_audit.py','tests/test_operational_audit.py','tests/test_dashboard_recovery.py','quantedge/dashboard_recovery.py','quantedge/control_*.py','quantedge/paper_risk_gateway.py','quantedge/intelligence_checkpoint.py','.github/workflows/phase18-private-dashboard.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   qualification:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.13'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+          cache: false
       - name: Prepare disposable fixtures and qualify restricted container
         shell: bash
         run: |
@@ -26,7 +30,11 @@ jobs:
           out="$RUNNER_TEMP/qe18-evidence"
           mkdir "$out"
           export PYTHONPATH=.
-          python -m unittest discover -s tests -p test_operational_audit.py -v 2>&1 | tee "$out/audit-tests.log"
+          for suite in test_operational_audit.py test_dashboard_recovery.py; do
+            python -m unittest discover -s tests -p "$suite" -v
+          done 2>&1 | tee "$out/audit-tests.log"
+          bash deployment/build_custody_tools.sh "$RUNNER_TEMP/qe18-custody-tools" > "$out/custody-build.txt"
+          export PATH="$RUNNER_TEMP/qe18-custody-tools:$PATH"
           python deployment/phase18_prepare.py "$root" > "$out/pins.json"
           export QE18_EVIDENCE_DIR="$root/evidence" QE18_SERVER_DIR="$root/server" QE18_CLIENT_DIR="$root/client" QE18_AUDIT_DIR="$root/audit"
           export QE18_PAPER_PIN="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["paper_pin"])' "$out/pins.json")"
@@ -65,6 +73,43 @@ jobs:
           docker exec --user 10002:10002 "$cid" python -m deployment.phase18_private_probe > "$out/probe-restart.json"
           docker exec "$cid" python -m quantedge.operational_audit "${audit_args[@]}" > "$out/audit-after.json"
           python -c 'import json,sys;a,b=[json.load(open(x)) for x in sys.argv[1:]];assert b["total"]>a["total"] and b["events"][:a["total"]]==a["events"]' "$out/audit-before.json" "$out/audit-after.json"
+          docker exec --user 10002:10002 "$cid" python -m deployment.phase18_workload > "$out/workload.json"
+          docker exec "$cid" python -m quantedge.operational_audit "${audit_args[@]}" > "$out/audit-workload.json"
+          head="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["head"])' "$out/audit-workload.json")"
+          "${compose[@]}" stop dashboard
+          test "$(docker inspect -f '{{.State.Running}}' "$cid")" = false
+          sudo chown -R "$(id -u):$(id -g)" "$root/evidence" "$root/audit"
+          recipient="$(python -c 'from deployment.custody_fixture import classic_key;from pathlib import Path;import sys;print(classic_key(Path(sys.argv[1])))' "$root/recovery-identity.txt")"
+          recovery_args=(--paper-pin "$QE18_PAPER_PIN" --research-pin "$QE18_RESEARCH_PIN" --client-pin "$QE18_CLIENT_PIN" --head "$head")
+          python -m quantedge.dashboard_recovery encrypt "$root" "$out/evidence.age" "${recovery_args[@]}" --recipient "$recipient" > "$out/backup.json"
+          manifest="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["manifest_sha256"])' "$out/backup.json")"
+          cipher="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["ciphertext_sha256"])' "$out/backup.json")"
+          # Wrong pin and wrong disposable key must not publish a destination.
+          if python -m quantedge.dashboard_recovery restore "$out/evidence.age" "$root/wrong" "${recovery_args[@]}" --identity "$root/recovery-identity.txt" --manifest-pin "$manifest" --cipher-pin "$(printf '%064d' 0)" 2>/dev/null; then exit 1; fi
+          test ! -e "$root/wrong"
+          python -c 'from deployment.custody_fixture import classic_key;from pathlib import Path;import sys;classic_key(Path(sys.argv[1]))' "$root/wrong-identity.txt"
+          if python -m quantedge.dashboard_recovery restore "$out/evidence.age" "$root/wrong" "${recovery_args[@]}" --identity "$root/wrong-identity.txt" --manifest-pin "$manifest" --cipher-pin "$cipher" 2>/dev/null; then exit 1; fi
+          test ! -e "$root/wrong"
+          python -m quantedge.dashboard_recovery restore "$out/evidence.age" "$root/restored" "${recovery_args[@]}" --identity "$root/recovery-identity.txt" --manifest-pin "$manifest" --cipher-pin "$cipher" > "$out/restore.json"
+          cmp "$out/backup.json" "$out/restore.json"
+          export QE18_EVIDENCE_DIR="$root/restored/evidence" QE18_AUDIT_DIR="$root/restored/audit"
+          sudo chown -R 10001:10001 "$QE18_EVIDENCE_DIR" "$QE18_AUDIT_DIR"
+          "${compose[@]}" up -d --force-recreate
+          cid="$("${compose[@]}" ps -q dashboard)"
+          for i in $(seq 1 90); do
+            if docker logs "$cid" 2>&1 | grep -q PRIVATE_DASHBOARD_READY; then break; fi
+            test "$(docker inspect -f '{{.State.Running}}' "$cid")" = true
+            sleep 1
+          done
+          docker logs "$cid" 2>&1 | grep -q PRIVATE_DASHBOARD_READY
+          docker exec "$cid" python -m quantedge.operational_audit "${audit_args[@]}" > "$out/audit-restored.json"
+          cmp "$out/audit-workload.json" "$out/audit-restored.json"
+          docker exec --user 10002:10002 "$cid" python -m deployment.phase18_private_probe > "$out/probe-restored.json"
+          docker exec "$cid" python -m quantedge.operational_audit "${audit_args[@]}" > "$out/audit-restored-after.json"
+          python -c 'import json,sys;a,b=[json.load(open(x)) for x in sys.argv[1:]];assert b["total"]>a["total"] and b["events"][:a["total"]]==a["events"]' "$out/audit-restored.json" "$out/audit-restored-after.json"
+          # Ciphertext is a disposable rehearsal package, not a usable backup.
+          # Keep only manifest/ciphertext digests and recovery report, not archive or keys.
+          rm "$out/evidence.age"
           # Tamper disposable journal and verify failure closes the HTTP boundary.
           docker exec "$cid" python -c 'import sqlite3; c=sqlite3.connect("/audit/requests.db");c.execute("UPDATE event SET record=? WHERE seq=1",("{}",));c.commit();c.close()'
           docker exec --user 10002:10002 "$cid" python -c 'from deployment.phase18_private_probe import call; assert call("approved",path="/healthz")[0]==503; assert call("approved")[0]==503; print("AUDIT_CORRUPTION_FAIL_CLOSED")' > "$out/corruption.txt"

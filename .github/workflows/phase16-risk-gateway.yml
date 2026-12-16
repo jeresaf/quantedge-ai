@@ -1,0 +1,53 @@
+name: Phase 16 source-bound risk gate and simulated lifecycle
+on:
+  push:
+    branches: ['codex/phase-16-portfolio-risk']
+    paths: ['quantedge/paper_risk_gateway.py','tests/test_paper_risk_gateway.py','.github/workflows/phase16-risk-gateway.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Source review and persistent lifecycle qualification
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/phase16-gateway"
+          mkdir "$out"
+          python -m unittest discover -s tests -p test_paper_risk_gateway.py -v 2>&1 | tee "$out/tests.log"
+          for scenario in nominal risk_veto; do
+            source="$RUNNER_TEMP/$scenario-agents.db"
+            python -m quantedge.agent_queue create "$source" >/dev/null
+            python -m quantedge.agent_queue submit "$source" paper-gate --scenario "$scenario" --routing-policy split-v1 >/dev/null
+            python -m quantedge.agent_queue parallel "$source" --limit 10 --workers 2 > "$out/$scenario-agents.json"
+            head="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["queue"]["tasks"][0]["head"])' "$out/$scenario-agents.json")"
+            python -m quantedge.agent_memory refresh "$source" >/dev/null
+            python -m quantedge.agent_collaboration refresh "$source" >/dev/null
+            python -m quantedge.agent_collaboration review "$source" paper-gate --head "$head" --recommendation DESIGN_COMPLETE_ONLY > "$out/$scenario-review.json"
+            python -m quantedge.paper_risk_gateway gate "$source" --scenario "$scenario" --source-head "$head" > "$out/$scenario-gate.json"
+            if [ "$scenario" = nominal ]; then
+              pin="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["policy_sha256"])' "$out/$scenario-gate.json")"
+              db="$RUNNER_TEMP/bound-paper.db"
+              python -m quantedge.paper_risk_gateway create "$source" "$db" --scenario "$scenario" --source-head "$head" --pin "$pin" >/dev/null
+              python -m quantedge.paper_risk_gateway drain "$source" "$db" --scenario "$scenario" --source-head "$head" --pin "$pin" > "$out/final.json"
+              python -m quantedge.paper_risk_gateway show "$source" "$db" --scenario "$scenario" --source-head "$head" --pin "$pin" > "$out/reopened.json"
+              cmp "$out/final.json" "$out/reopened.json"
+            fi
+          done
+          python -c 'import json,sys;a,b=[json.load(open(x)) for x in sys.argv[1:]];assert a["simulated_fills"]==4 and len(a["lifecycle"])==6 and a["promotion"]=="BLOCKED";assert b["evidence"]["paper_gate"]=="DENY" and b["policy_sha256"] is None' "$out/final.json" "$out/risk_veto-gate.json"
+          (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phase16-risk-gateway-evidence
+          path: ${{ runner.temp }}/phase16-gateway/
+          if-no-files-found: error

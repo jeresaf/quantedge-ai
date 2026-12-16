@@ -21,7 +21,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/qe20"
-          python -m unittest discover -s tests -p test_phase20_register.py -v 2>&1 | tee "$RUNNER_TEMP/qe20/tests.log"
+          for suite in test_phase20_register.py test_secondary_runtime_review.py; do
+            python -m unittest discover -s tests -p "$suite" -v
+          done 2>&1 | tee "$RUNNER_TEMP/qe20/tests.log"
           python -m quantedge.phase20_register create --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/register.json"
           python -m quantedge.phase19_inventory --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/qe20/inventory.json"
       - name: Acquire previously pinned scanner assets

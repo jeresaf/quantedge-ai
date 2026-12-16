@@ -19,6 +19,7 @@ for scope in research dashboard; do
   docker run --rm --network none --entrypoint dpkg-query "$image" -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' | awk -F '\t' '$4=="installed"{OFS="\t";print $1,$2,$3}' > "$dir/os-packages.tsv"
   docker run --rm --network none --entrypoint python "$image" -c 'import importlib.metadata as m,json; print(json.dumps(sorted(({"name":d.metadata["Name"],"version":d.version} for d in m.distributions()),key=lambda d:d["name"].lower())))' > "$dir/python-packages.json"
   python3 deployment/release_inventory.py --commit "$commit" --base "$base" --image "$image" --os-packages "$dir/os-packages.tsv" --python-packages "$dir/python-packages.json" --output "$dir"
+  docker run --rm --network none --entrypoint dpkg-query "$image" -W -f='${Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n' | awk -F '\t' '$5=="installed"{OFS="\t";print $1,$2,$3,$4}' > "$dir/source-packages.tsv"
   docker image inspect "$image" > "$dir/image-inspect.json"
   sha256sum "$dockerfile" > "$dir/dockerfile.sha256"
   archive="$(mktemp --suffix=.tar)"
@@ -27,7 +28,7 @@ for scope in research dashboard; do
   sha256sum "$archive" | cut -d' ' -f1 > "$dir/image-archive.sha256"
   "$scanner" image --input "$archive" --skip-db-update --scanners vuln --list-all-pkgs --format json --output "$dir/vulnerabilities.json" --timeout 10m
   "$scanner" version > "$dir/trivy-version.txt"
-  bash deployment/secondary_runtime_scan.sh "$secondary" "$archive" "$dir"
+  bash deployment/secondary_runtime_scan.sh "$secondary" "$archive" "$dir" deb
   python3 -m deployment.phase20_runtime_review "$dir" --commit "$commit"
   rm "$archive"; trap - EXIT
 done

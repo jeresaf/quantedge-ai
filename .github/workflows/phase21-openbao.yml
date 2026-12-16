@@ -64,6 +64,18 @@ jobs:
             ip link set lo up
             exec runuser -u "$1" -- env -i PATH="$2:/usr/bin:/bin" HOME="$3" PYTHONPATH="$4" PYTHONDONTWRITEBYTECODE=1 "$2/python" -m deployment.phase21_openbao_fixture --binary "$5" --commit "$6" --output "$7"
           ' _ "$(id -un)" "$(dirname "$(command -v python)")" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/qe21-bao" "$GITHUB_SHA" "$out/qualification.json"
+      - name: Run distinct-UID processes in disposable network and PID namespaces
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qe21-bao-evidence"
+          sudo unshare --net --pid --fork --mount-proc --kill-child -- bash -c '
+            set -euo pipefail
+            ip link set lo up
+            env -i PATH="$1:/usr/bin:/bin" HOME="$2" PYTHONPATH="$3" PYTHONDONTWRITEBYTECODE=1 "$1/python" -m deployment.phase21_process_isolation qualify --binary "$4" --commit "$5" --output "$6"
+            status=$?
+            exit "$status"
+          ' _ "$(dirname "$(command -v python)")" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/qe21-bao" "$GITHUB_SHA" "$out/process-isolation.json"
+          sudo chown "$(id -u):$(id -g)" "$out/process-isolation.json"
           (cd "$out"; sha256sum ./* > SHA256SUMS; sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

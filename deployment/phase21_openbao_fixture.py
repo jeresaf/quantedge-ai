@@ -167,5 +167,8 @@ def main():
     with a.output.open("x") as f:f.write(canonical(r)+"\n")
     print(canonical({**{k:r[k] for k in ("classification","candidate_commit","case_count","audit_event_count","independent_D7","promotion")},
                      "transport_case_count":r["transport_qualification"]["case_count"],
-                     "transport_backend_audit_event_count":r["transport_qualification"]["backend_audit_event_count"]}))
+                     "transport_backend_audit_event_count":r["transport_qualification"]["backend_audit_event_count"],
+                     "audit_outage_case_count":r["transport_qualification"]["audit_outage_qualification"]["case_count"],
+                     "secondary_audit_event_count":r["transport_qualification"]["secondary_audit_event_count"],
+                     "durable_front_audit_event_count":r["transport_qualification"]["durable_front_audit_event_count"]}))
 if __name__=="__main__":main()

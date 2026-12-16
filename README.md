@@ -1,3 +1,9 @@
+# QuantEdge AI — engineering qualification candidate
+
+**Current development:** Phase 19 offline engineering qualification. Production release, research admission and live trading remain blocked. See the [installation and operations runbook](docs/ENGINEERING_RUNBOOK.md) and [Phase 19E–F acceptance scope](docs/PHASE_19E_F_LOCAL_ACCEPTANCE.md). The material below is retained as historical Phase 00/01 documentation; do not interpret its acquisition examples as authorization to acquire real data.
+
+---
+
 # QuantEdge AI — Phase 00 foundation (0.0.1)
 
 Status: **PARTIALLY_QUALIFIED / SYNTHETIC_ONLY**. Research software, not a trading system. No exchange integration, credentials, external data, real orders or live mode. No profitability claim.

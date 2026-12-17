@@ -164,6 +164,10 @@ def worker(cfg):
     isolation()
     role = cfg["role"]
     p = identity(os.getpid(), IDS[role])
+    if cfg["mode"] == "network":
+        from deployment.phase21c2_network import probe
+        print(canonical({"identity": p, "outcome": probe(cfg["target"])}))
+        return
     if cfg["mode"] == "probe":
         for path in cfg["deny_files"]:
             deny_file(path)
@@ -245,7 +249,7 @@ def read_worker(source, homes, role, cfg):
     require(obj["identity"]["uid"] == IDS[role], "worker identity mismatch")
     return obj
 
-def qualify(binary, commit):
+def qualify(binary, commit, network=None):
     candidate(commit)
     require(os.geteuid() == 0 and os.getpid() != 1 and os.getppid() == 1,
             "root fixture orchestrator must be child of private PID namespace init")
@@ -433,9 +437,14 @@ def qualify(binary, commit):
                     == {"fixture": v2, "version": 2}, "isolated final version mismatch")
             upstream("remove_root_authority", "POST", "/auth/token/revoke-self", admin)
             upstream("revoked_root_denied", "GET", "/sys/mounts", admin, expected=(403,))
+            private_values = [admin, unseal, v1, v2]
+            integrated = None
+            if network is not None:
+                integrated, v3 = network.exercise(query, req, processes, IDS, v2)
+                private_values.append(v3)
             for path in (audit, front_audit):
                 require(0 < path.stat().st_size <= 16 * LIMIT, "bounded audit evidence required")
-                require(all(x.encode() not in path.read_bytes() for x in (admin, unseal, v1, v2)),
+                require(all(x.encode() not in path.read_bytes() for x in private_values),
                         "plaintext fixture material in isolate audit")
             back_events = [json.loads(x) for x in audit.read_bytes().splitlines()]
             front_events = [json.loads(x) for x in front_audit.read_bytes().splitlines()]
@@ -443,7 +452,7 @@ def qualify(binary, commit):
             outcomes = {e["request_id"] for e in front_events if e["phase"] == "outcome"}
             require(intents and intents <= outcomes, "isolated audit intent/outcome mismatch")
             require({"request", "response"} <= {e["type"] for e in back_events}, "isolated backend audit missing")
-            return dict({"classification": "PHASE21_LINUX_DISTINCT_UID_ISOLATED_FIXTURE_ONLY",
+            report = dict({"classification": "PHASE21_LINUX_DISTINCT_UID_ISOLATED_FIXTURE_ONLY",
                          "candidate_commit": commit, "principals": principals, "case_count": len(rows), "cases": rows,
                          "probe_counts": probe_counts, "actual_openbao_mtls": True,
                          "root_owned_read_only_credentials": True, "non_root_runtime_processes": True,
@@ -453,6 +462,10 @@ def qualify(binary, commit):
                          "root_or_kernel_compromise": "OUT_OF_SCOPE",
                          "production_host_isolation": "NOT_ESTABLISHED", "independent_D7": "BLOCKED",
                          "actual_provider_credential_loaded": False, "provider_connected": False, **AUTHORITY})
+            if integrated is not None:
+                report["classification"] = "PHASE21C2_INTEGRATED_DISTINCT_UID_MTLS_OPENBAO_NETWORK_FIXTURE_ONLY"
+                report["integrated_network"] = integrated
+            return report
         finally:
             for p in reversed(list(processes.values())):
                 if p.poll() is None:
@@ -492,3 +505,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

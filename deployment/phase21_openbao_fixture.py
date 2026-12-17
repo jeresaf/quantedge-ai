@@ -169,6 +169,7 @@ def main():
                      "transport_case_count":r["transport_qualification"]["case_count"],
                      "transport_backend_audit_event_count":r["transport_qualification"]["backend_audit_event_count"],
                      "audit_outage_case_count":r["transport_qualification"]["audit_outage_qualification"]["case_count"],
+                     "certificate_lifecycle_case_count":r["transport_qualification"]["certificate_lifecycle_qualification"]["case_count"],
                      "secondary_audit_event_count":r["transport_qualification"]["secondary_audit_event_count"],
                      "durable_front_audit_event_count":r["transport_qualification"]["durable_front_audit_event_count"]}))
 if __name__=="__main__":main()

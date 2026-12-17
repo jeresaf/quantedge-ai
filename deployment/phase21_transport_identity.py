@@ -359,7 +359,15 @@ def qualify(binary, commit):
                                                 admin, admin_ctx, back_ids, tokens, private, v2,
                                                 front_audit, rows)
                         outage["case_count"] = len(rows) - audit_start
-                        # Revocation must deny even a still-valid front certificate.
+                        from deployment.phase21_certificate_lifecycle import exercise as exercise_certificates
+                        cert_start = len(rows)
+                        expected_state = request("certificate_pre_rotation_read", "gateway", "GET", "/" + DATA)
+                        require(expected_state["version"] == 3, "unexpected pre-rotation version")
+                        lifecycle = exercise_certificates(root, broker, front_cert, front_key, front_ca,
+                                                          back_cert, back_ca, front_ids, back_ids, tokens,
+                                                          admin, upstream, tls_denied, private, rows, expected_state)
+                        lifecycle["case_count"] = len(rows) - cert_start
+                        # Revocation must deny even a still-valid replacement front certificate.
                         upstream("revoke_gateway", "POST", "/auth/token/revoke", admin, {"token": tokens["gateway"]})
                         request("front_revoked_upstream_token", "gateway", "GET", "/" + DATA, 403)
                         del broker.pins[front_ids["auditor"][2]]
@@ -400,6 +408,7 @@ def qualify(binary, commit):
                     "native_bearer_replay_with_trusted_backend_certificate_observed": True,
                     "audit_outage_denial": "ISOLATED_ACTUAL_FILE_DEVICE_FAILURE_PASS",
                     "audit_outage_qualification": outage,
+                    "certificate_lifecycle_qualification": lifecycle,
                     "secondary_audit_event_count": len(secondary_events),
                     "durable_front_audit_event_count": len(front_events),
                     "production_identity": "NOT_ESTABLISHED",

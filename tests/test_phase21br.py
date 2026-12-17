@@ -78,7 +78,8 @@ class RenewalTests(unittest.TestCase):
 
     def test_controller_rejects_public_directory_and_bad_clock(self):
         with tempfile.TemporaryDirectory() as td:
-            p=Path(td)/"public";p.mkdir(mode=0o755)
+            p=Path(td)/"public";p.mkdir(mode=0o700);p.chmod(0o755)
+            self.assertEqual(p.stat().st_mode&0o777,0o755)
             with self.assertRaises(ValueError):r.Controller(p)
         for v in (True,-1,1.5,"1"):
             with self.assertRaises(ValueError):r.stamp(v)

@@ -172,6 +172,7 @@ def main():
                      "transport_backend_audit_event_count":r["transport_qualification"]["backend_audit_event_count"],
                      "audit_outage_case_count":r["transport_qualification"]["audit_outage_qualification"]["case_count"],
                      "certificate_lifecycle_case_count":r["transport_qualification"]["certificate_lifecycle_qualification"]["case_count"],
+                     "live_rotation_case_count":r["transport_qualification"]["certificate_lifecycle_qualification"]["live_rotation_qualification"]["case_count"],
                      "admin_mfa_case_count":r["admin_mfa_qualification"]["case_count"],
                      "admin_mfa_audit_event_count":r["admin_mfa_qualification"]["audit_event_count"],
                      "secondary_audit_event_count":r["transport_qualification"]["secondary_audit_event_count"],

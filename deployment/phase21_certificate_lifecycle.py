@@ -217,7 +217,12 @@ def exercise(root, broker, front_cert, front_key, front_ca, back_cert, back_ca,
     front("replacement_wrong_role_denied_after_complete_cutover", new_front[0], 403, path="/" + META,
           want={"error": "denied"})
     tls_denied("old_front_tls_denied_after_cutover", lambda: front_request(old_front[0], "GET", "/" + DATA))
+    from deployment.phase21c3_openbao import exercise as exercise_c3
+    live_rotation = exercise_c3(work, broker, front_cert, front_key, front_ca, back_cert,
+                                front_issuer, back_issuer, front_ids, back_ids, tokens,
+                                admin, private, expected, crl_context)
     return {"classification": "ISOLATED_REAL_CERTIFICATE_LIFECYCLE_ONLY",
+            "live_rotation_qualification": live_rotation,
             "fresh_leaf_keypairs_and_distinct_serials": True,
             "staged_front_overlap_and_cutover": True,
             "expired_and_not_yet_valid_front_and_backend_certificates_denied": True,
@@ -233,3 +238,4 @@ def exercise(root, broker, front_cert, front_key, front_ca, back_cert, back_ca,
             "distinct_uid_rotation_reload": "NOT_TESTED",
             "production_identity": "NOT_ESTABLISHED",
             "provider_side_revocation": "NOT_TESTED"}
+

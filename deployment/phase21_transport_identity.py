@@ -133,6 +133,16 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def process(self):
+        gate = getattr(self.server, "rotation_gate", None)
+        if gate is None:
+            return self.process_unlocked()
+        with gate.admission(getattr(self.server, "rotation_binding", {})) as active:
+            if active is None:
+                self.request_id = secrets.token_hex(16)
+                return self.reply(503, {"error": "rotation unavailable"}, "unknown", "rotation_locked")
+            return self.process_unlocked()
+
+    def process_unlocked(self):
         self.request_id = secrets.token_hex(16)
         der = self.connection.getpeercert(binary_form=True)
         role = self.server.pins.get(hashlib.sha256(der).hexdigest()) if der else None

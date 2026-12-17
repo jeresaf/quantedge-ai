@@ -57,14 +57,14 @@ unshare, libseccomp.so.2, and permitted user namespaces:
     pin=$(sha256sum /tmp/qe21b-proposal/SHA256SUMS | cut -d' ' -f1)
     python -m deployment.phase21b_boundary verify /tmp/qe21b-proposal --commit "$COMMIT" --manifest-pin "$pin"
     systemd-analyze verify /tmp/qe21b-proposal/*.service
-    QE21B_LIVE=1 python -m unittest discover -s tests -p test_phase21b_boundary.py -v
+    python -m unittest deployment.test_phase21b_live -v
     python -m deployment.phase21b_boundary qualify --commit "$COMMIT" --output /tmp/qe21b-qualification.json
 
 Use fresh output paths. If namespace creation or an enforcement probe fails,
 the actual qualification fails, with no fallback to the host network. Unit
 syntax checks are not runtime service qualification. The static guard tests
-are automatically discovered by the existing foundation suite; the optional
-kernel fixture requires the explicit environment variable. No GitHub workflow
+are automatically discovered by the existing foundation suite; the live
+kernel fixture is explicitly invoked outside foundation discovery (no skip). No GitHub workflow
 permission change is needed for the static guards.
 
     python -m deployment.phase21b_boundary apply

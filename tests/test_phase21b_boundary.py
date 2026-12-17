@@ -1,10 +1,9 @@
 """Phase 21B static guards run in the existing foundation suite.
 
-Set QE21B_LIVE=1 only on a disposable Linux environment with libseccomp
-and unprivileged user namespaces to add the actual kernel fixture.
+The actual kernel fixture lives in deployment.test_phase21b_live and is
+invoked explicitly; no skipped tests enter the full software acceptance suite.
 """
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -112,17 +111,5 @@ class BoundaryProposalTests(unittest.TestCase):
         self.assertEqual(r.returncode,3)
         self.assertIn("DENIED",r.stderr)
 
-    @unittest.skipUnless(os.environ.get("QE21B_LIVE")=="1","requires disposable Linux namespace and libseccomp")
-    def test_actual_kernel_fixture(self):
-        result=b.qualify(COMMIT)
-        self.assertEqual(result["successful_bidirectional_exchanges"],7)
-        self.assertEqual(result["kernel_denial_probes"],108)
-        self.assertTrue(result["namespace"]["new_network_namespace"])
-        self.assertEqual(result["namespace"]["interfaces"],["lo"])
-        self.assertFalse(result["host_firewall_qualified"])
-        self.assertFalse(result["distinct_os_uid_tested"])
-        for r in result["workers"].values():
-            self.assertEqual(set(r["denials"].values()),{"EPERM"})
-            self.assertEqual(r["capabilities"],{"effective":0,"permitted":0,"inheritable":0,"ambient":0,"bounding":0,"no_new_privs":True})
 
 if __name__=="__main__":unittest.main()

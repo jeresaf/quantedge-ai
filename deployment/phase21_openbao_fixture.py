@@ -163,6 +163,8 @@ def main():
     from deployment.phase21_transport_identity import qualify as qualify_transport
     r.pop("sha256")
     r["transport_qualification"]=qualify_transport(a.binary,a.commit)
+    from deployment.phase21_admin_mfa import qualify as qualify_admin_mfa
+    r["admin_mfa_qualification"]=qualify_admin_mfa(a.binary,a.commit)
     r["sha256"]=digest(r)
     with a.output.open("x") as f:f.write(canonical(r)+"\n")
     print(canonical({**{k:r[k] for k in ("classification","candidate_commit","case_count","audit_event_count","independent_D7","promotion")},
@@ -170,6 +172,8 @@ def main():
                      "transport_backend_audit_event_count":r["transport_qualification"]["backend_audit_event_count"],
                      "audit_outage_case_count":r["transport_qualification"]["audit_outage_qualification"]["case_count"],
                      "certificate_lifecycle_case_count":r["transport_qualification"]["certificate_lifecycle_qualification"]["case_count"],
+                     "admin_mfa_case_count":r["admin_mfa_qualification"]["case_count"],
+                     "admin_mfa_audit_event_count":r["admin_mfa_qualification"]["audit_event_count"],
                      "secondary_audit_event_count":r["transport_qualification"]["secondary_audit_event_count"],
                      "durable_front_audit_event_count":r["transport_qualification"]["durable_front_audit_event_count"]}))
 if __name__=="__main__":main()

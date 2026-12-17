@@ -1,8 +1,8 @@
 """Actual OpenBao administrative login MFA on a disposable mandatory-mTLS listener.
 
 Two named fixture administrators have distinct password/TOTP factors and scoped
-ACLs. A recovery officer can suspend, but cannot re-enable or reset, the
-operator. Bootstrap root separately performs revocation and factor replacement.
+ACLs. A recovery officer can submit a scoped suspension request, but cannot mutate
+identity state. Bootstrap root separately approves suspension, revocation and factor replacement.
 Root bypass, human approval and production identity/issuer custody are not
 qualified. No user credential, external endpoint or provider is accepted.
 """
@@ -32,6 +32,7 @@ MOUNT = "qe-admin"
 METHOD = "/identity/mfa/method/totp"
 ENFORCEMENT = "/identity/mfa/login-enforcement/qe-admin-mandatory"
 TUNE = "/sys/mounts/qe-admin-sandbox/tune"
+RECOVERY_REQUEST = "/qe-admin-recovery/suspend-operator"
 DESCRIPTION = "qe21-admin-fixture-approved"
 PERIOD = 15
 DIGITS = 8
@@ -155,6 +156,8 @@ def qualify(binary, commit):
                     return check(name, method, path, root_token, data, expected)
                 boot("sandbox_mount", "POST", "/sys/mounts/qe-admin-sandbox",
                      {"type": "kv", "description": "initial-fixture", "options": {"version": "2"}})
+                boot("recovery_request_mount", "POST", "/sys/mounts/qe-admin-recovery",
+                     {"type": "kv", "description": "fixture-suspension-requests", "options": {"version": "1"}})
                 boot("provider_path_mount", "POST", "/sys/mounts/qe-provider",
                      {"type": "kv", "options": {"version": "2"}})
                 secret = "fabricated-" + secrets.token_hex(24)
@@ -196,9 +199,14 @@ def qualify(binary, commit):
                 operator_entity = "/identity/entity/id/" + entities["operator"]
                 recovery_policy = {"path": {
                     TUNE[1:]: {"capabilities": ["read", "sudo"]},
-                    operator_entity[1:]: {"capabilities": ["update", "sudo"],
-                                         "required_parameters": ["disabled"],
-                                         "allowed_parameters": {"disabled": [True]}},
+                    # Do not grant generic entity mutation: the previous actual
+                    # qualification observed disabled=false accepted despite an
+                    # intended boolean constraint. Only a scoped request is allowed.
+                    RECOVERY_REQUEST[1:]: {"capabilities": ["create", "update"],
+                                          "required_parameters": ["action", "entity_id", "request_id"],
+                                          "allowed_parameters": {"action": ["suspend"],
+                                                                 "entity_id": [entities["operator"]],
+                                                                 "request_id": []}},
                     "auth/token/lookup-self": {"capabilities": ["read"]},
                     "auth/token/revoke-self": {"capabilities": ["update"]},
                 }}
@@ -331,7 +339,30 @@ def qualify(binary, commit):
                 code, _ = current_code(factors["operator"], after=counter)
                 lost, _ = session("operator_second_mfa_session", "operator", code)
                 op("operator_second_session_live", "operator", "GET", "/auth/token/lookup-self", lost)
-                op("recovery_suspends_operator", "recovery", "POST", operator_entity, recovery, {"disabled": True})
+                nonce = secrets.token_hex(16)
+                suspension = {"action": "suspend", "entity_id": entities["operator"], "request_id": nonce}
+                op("recovery_direct_suspend_denied", "recovery", "POST", operator_entity, recovery,
+                   {"disabled": True}, (403,))
+                op("operator_cannot_submit_recovery_request", "operator", "POST", RECOVERY_REQUEST, lost,
+                   suspension, (403,))
+                op("recovery_other_action_denied", "recovery", "POST", RECOVERY_REQUEST, recovery,
+                   {**suspension, "action": "reenable"}, (403,))
+                op("recovery_other_entity_denied", "recovery", "POST", RECOVERY_REQUEST, recovery,
+                   {**suspension, "entity_id": entities["recovery"]}, (403,))
+                op("recovery_missing_nonce_denied", "recovery", "POST", RECOVERY_REQUEST, recovery,
+                   {"action": "suspend", "entity_id": entities["operator"]}, (403,))
+                op("recovery_other_request_path_denied", "recovery", "POST",
+                   "/qe-admin-recovery/other", recovery, suspension, (403,))
+                op("recovery_submits_scoped_suspension_request", "recovery", "POST", RECOVERY_REQUEST,
+                   recovery, suspension)
+                queued = boot("custody_read_suspension_request", "GET", RECOVERY_REQUEST)["data"]
+                require(queued == suspension, "unapproved recovery request")
+                # Submission alone has no authority to mutate identity state.
+                op("operator_live_before_separate_custody_action", "operator", "GET",
+                   "/auth/token/lookup-self", lost)
+                boot("custody_approved_operator_suspend", "POST", operator_entity, {"disabled": True})
+                boot("custody_consume_suspension_request", "DELETE", RECOVERY_REQUEST)
+                boot("consumed_request_absent", "GET", RECOVERY_REQUEST, expected=(404,))
                 require(boot("operator_suspension_readback", "GET", operator_entity)["data"]["disabled"] is True,
                         "operator was not suspended")
                 op("suspended_operator_token_denied", "operator", "POST", TUNE, lost,
@@ -378,7 +409,10 @@ def qualify(binary, commit):
                           "password_only_never_issued_token": True, "same_counter_and_challenge_replay_denied": True,
                           "expired_totp_denied": True, "privileged_parameter_scope_enforced": True,
                           "operator_session_ttl_seconds": OPERATOR_TTL, "operator_expiry_and_logout": True,
-                          "recovery_officer_suspend_only": True, "lost_session_revoked_before_factor_replacement": True,
+                          "recovery_officer_scoped_suspension_request_only": True,
+                          "bootstrap_custody_required_for_identity_mutation": True,
+                          "direct_recovery_entity_mutation_denied": True,
+                          "prior_boolean_constraint_failure": "889d9f78b231092c641dd0a7de42375a5e0dbcc9", "lost_session_revoked_before_factor_replacement": True,
                           "old_factor_and_old_token_denied_after_recovery": True,
                           "bootstrap_root_revoked": True, "audit_event_count": len(events),
                           "audit_plaintext_admin_credentials_found": False,

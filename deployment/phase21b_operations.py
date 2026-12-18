@@ -103,7 +103,7 @@ def validate_event(e):
     require(e==event(e["attempt"],e["phase"],e["config_sha256"],e["clock"]),"audit event mismatch")
     return e
 
-def load_log(root,name,public_pin):
+def load_log(root,name,public_pin,event_check=validate_event):
     public=root/"public.pem";require(b.sha(regular(public,4096))==public_pin,"audit public key pin mismatch")
     raw=regular(root/"events.jsonl")
     require(not raw or raw.endswith(b"\n"),"partial audit record")
@@ -113,7 +113,7 @@ def load_log(root,name,public_pin):
         row=json_strict(line)
         body=verify_signed(public,row,("sink","sequence","previous","event"))
         require(body["sink"]==name and type(body["sequence"]) is int and body["sequence"]==i and body["previous"]==prev,"audit chain mismatch")
-        e=validate_event(body["event"]);require(e["event_id"] not in ids,"duplicate audit event");ids.add(e["event_id"])
+        e=event_check(body["event"]);require(e["event_id"] not in ids,"duplicate audit event");ids.add(e["event_id"])
         rows.append(row);prev=row["sha256"]
     return rows
 
@@ -127,11 +127,11 @@ def locked(path,shared=False):
     with path.open("rb") as f:
         fcntl.flock(f,fcntl.LOCK_SH if shared else fcntl.LOCK_EX);yield
 
-def sink_append(root,name,public_pin,e,fault="none"):
+def sink_append(root,name,public_pin,e,fault="none",event_check=validate_event):
     root=private(root);require(name in SINKS and hexval(public_pin),"unknown sink")
-    validate_event(e);require(fault in ("none","enospc","timeout-before","timeout-after"),"unknown injection")
+    event_check(e);require(fault in ("none","enospc","timeout-before","timeout-after"),"unknown injection")
     with locked(root/"lock"):
-        rows=load_log(root,name,public_pin)
+        rows=load_log(root,name,public_pin,event_check)
         existing=[r for r in rows if r["event"]["event_id"]==e["event_id"]]
         if existing:
             require(existing[0]["event"]==e,"conflicting event replay")
@@ -246,7 +246,7 @@ class Audit:
         b.write_new(p/"pinned-checkpoint.json",b.encoded({"sha256":cp["sha256"]}))
         return cp["sha256"]
 
-def verify_export(root,trust_pin,checkpoint_pin):
+def verify_export(root,trust_pin,checkpoint_pin,event_check=validate_event):
     root=Path(root);raw=regular(root/"trust.json",4096)
     require(hexval(trust_pin) and b.sha(raw)==trust_pin and hexval(checkpoint_pin),"independent pins required")
     trust=json_strict(raw);require(type(trust) is dict and set(trust)==set(NAMES) and all(hexval(v) for v in trust.values()) and len(set(trust.values()))==3,"invalid trust")
@@ -254,7 +254,7 @@ def verify_export(root,trust_pin,checkpoint_pin):
     cp=json_strict(regular(root/"witness"/"checkpoint.json",4096))
     verify_signed(root/"witness"/"public.pem",cp,("count","heads","events_sha256","previous"))
     require(cp["sha256"]==checkpoint_pin,"external checkpoint pin mismatch")
-    logs={n:load_log(root/n,n,trust[n]) for n in SINKS}
+    logs={n:load_log(root/n,n,trust[n],event_check) for n in SINKS}
     require(events(logs[SINKS[0]])==events(logs[SINKS[1]]) and all(len(logs[n])==cp["count"] and head(logs[n])==cp["heads"][n] and event_digest(logs[n])==cp["events_sha256"] for n in SINKS),"public checkpoint mismatch")
     require(json_strict(regular(root/"pinned-checkpoint.json",4096))=={"sha256":checkpoint_pin},"export pin mismatch")
     return {"classification":"PHASE21B_PUBLIC_AUDIT_CHECKPOINT_VERIFIED_ONLY","signed_records":2*cp["count"],

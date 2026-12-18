@@ -21,8 +21,22 @@ LIMIT = 2 * o.MAX_BYTES + 32768
 require = b.require
 
 
-def pack(source, archive, trust_pin, checkpoint_pin):
-    o.verify_export(source, trust_pin, checkpoint_pin)
+def verify_public(source, trust_pin, checkpoint_pin, event_check):
+    result = o.verify_export(source, trust_pin, checkpoint_pin, event_check)
+    # The rotation profile also proves linked generation semantics, not just
+    # individually valid signed records. Keep the earlier profile unchanged.
+    from deployment.phase21c5_events import validate, history
+    if event_check is validate:
+        pins = o.json_strict(o.regular(source / "trust.json", 4096))
+        tail = history(o.events(o.load_log(source / "sink-a", "sink-a", pins["sink-a"], validate)))
+        result = dict(result, classification="PHASE21C5_PUBLIC_SIGNED_ROTATION_HISTORY_VERIFIED_ONLY",
+                      rotation_generation=tail["generation"], rotation_phase=tail["phase"],
+                      binding_sha256=tail["binding_sha256"])
+    return result
+
+
+def pack(source, archive, trust_pin, checkpoint_pin, event_check=o.validate_event):
+    verify_public(source, trust_pin, checkpoint_pin, event_check)
     require(not archive.exists(), "archive must be new")
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_STORED) as out:
         for name in FILES:
@@ -40,7 +54,7 @@ def pack(source, archive, trust_pin, checkpoint_pin):
     return b.sha(o.regular(archive, LIMIT))
 
 
-def receive(archive, target, archive_pin, trust_pin, checkpoint_pin):
+def receive(archive, target, archive_pin, trust_pin, checkpoint_pin, event_check=o.validate_event):
     require(o.hexval(archive_pin) and o.hexval(trust_pin) and o.hexval(checkpoint_pin), "external pins required")
     raw = o.regular(archive, LIMIT)
     require(b.sha(raw) == archive_pin, "archive pin mismatch")
@@ -68,7 +82,7 @@ def receive(archive, target, archive_pin, trust_pin, checkpoint_pin):
                     f.write(data)
                     f.flush()
                     os.fsync(f.fileno())
-        result = o.verify_export(stage, trust_pin, checkpoint_pin)
+        result = verify_public(stage, trust_pin, checkpoint_pin, event_check)
         for directory in (*[stage / n for n in o.NAMES], stage):
             fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
             try:
@@ -92,13 +106,16 @@ def main():
     p.add_argument("archive", type=Path)
     p.add_argument("directory", type=Path)
     p.add_argument("--archive-pin")
+    p.add_argument("--rotation", action="store_true")
     p.add_argument("--trust-pin", required=True)
     p.add_argument("--checkpoint-pin", required=True)
     args = p.parse_args()
+    from deployment.phase21c4_audit import validator
+    check = validator(args.rotation)
     if args.action == "pack":
-        result = {"archive_sha256": pack(args.directory, args.archive, args.trust_pin, args.checkpoint_pin)}
+        result = {"archive_sha256": pack(args.directory, args.archive, args.trust_pin, args.checkpoint_pin, check)}
     else:
-        result = receive(args.archive, args.directory, args.archive_pin, args.trust_pin, args.checkpoint_pin)
+        result = receive(args.archive, args.directory, args.archive_pin, args.trust_pin, args.checkpoint_pin, check)
     print(b.canonical(result).decode())
 
 

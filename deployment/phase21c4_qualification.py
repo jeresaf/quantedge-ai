@@ -50,8 +50,9 @@ def isolated():
 
 
 class Fixture:
-    def __init__(self, root, distinct):
+    def __init__(self, root, distinct, rotation=False):
         self.root, self.distinct = root, distinct
+        self.rotation = rotation
         self.processes = {}
         self.uids = a.ids(distinct)
         self.source = Path(__file__).resolve().parents[1]
@@ -115,7 +116,7 @@ class Fixture:
         return cmd, env
 
     def args(self, action, args):
-        return [self.root, action, *(["--distinct"] if self.distinct else []), *args]
+        return [self.root, action, *(["--distinct"] if self.distinct else []), *(["--rotation"] if self.rotation else []), *args]
 
     def execute(self, role, module, args, expected=0):
         cmd, env = self.command(role, module, args)
@@ -166,7 +167,7 @@ class Fixture:
         destination = self.root / "reader" / name
         self.run("reader", "export", "--dest", destination, "--pin", pin)
         archive = self.root / "reader" / (name + ".zip")
-        report = self.execute("reader", TRANSFER, ("pack", archive, destination, "--trust-pin", trust_pin, "--checkpoint-pin", pin))
+        report = self.execute("reader", TRANSFER, ("pack", archive, destination, "--trust-pin", trust_pin, "--checkpoint-pin", pin, *(["--rotation"] if self.rotation else [])))
         return archive, report["archive_sha256"]
 
     def transfer_copy(self, source, name):
@@ -180,7 +181,7 @@ class Fixture:
     def receive(self, archive, name, cp, tp, archive_pin, expected=0):
         dest = self.root / "intruder" / name
         result = self.execute("intruder", TRANSFER, ("receive", archive, dest, "--trust-pin", tp,
-                              "--checkpoint-pin", cp, "--archive-pin", archive_pin), expected)
+                              "--checkpoint-pin", cp, "--archive-pin", archive_pin, *(["--rotation"] if self.rotation else [])), expected)
         if expected:
             require(not dest.exists() or name == "restored", "failed transfer published destination")
         return result

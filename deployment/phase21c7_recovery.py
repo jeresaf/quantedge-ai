@@ -166,10 +166,15 @@ def broker(root,trust_pin,generation,mode):
                 native_reconcile(root,server,generation)
             gate.activate(validated,"after-install" if mode=="activate-crash" else "none")
         else:
-            require(mode=="serve","invalid broker mode")
-            with gate.admission(value) as active:
-                if active is not None:
-                    native_reconcile(root,server,generation)
+            require(mode in ("serve","serve-durable"),"invalid broker mode")
+            if mode=="serve-durable":
+                from deployment.phase21c8_durable import DurableGuard
+                require(generation==2,"durable recovery requires replacement generation")
+                server.rotation_material_matches=DurableGuard(root,server,server.rotation_material_matches)
+            else:
+                with gate.admission(value) as active:
+                    if active is not None:
+                        native_reconcile(root,server,generation)
         print("READY",flush=True)
         server.serve_forever()
 
@@ -226,7 +231,7 @@ def verify(report,commit,report_pin,archive):
                    "independent_execution_attestation":False,**b.AUTHORITY})
 
 
-def qualify(commit,binary,out,archive_output):
+def qualify(commit,binary,out,archive_output,recovery=None):
     from deployment import phase21_process_isolation as pi
     from deployment.phase21_openbao_fixture import call
     from deployment.phase21_transport_identity import identities,server_certificate,front_request,ROLES,FRONT_PORT
@@ -335,8 +340,9 @@ def qualify(commit,binary,out,archive_output):
             audit=bao_home/"audit.jsonl";audit.touch(mode=0o600);os.chown(audit,BAO_UID,BAO_UID)
             front_audit=root/"producer"/"front.jsonl";front_audit.touch(mode=0o600);os.chown(front_audit,BROKER_UID,BROKER_UID)
             config=bao_creds/"server.hcl"
+            storage='storage "inmem" {}\n' if recovery is None else recovery.storage(bao_home)
             write_credential(config,('disable_mlock = true\nui = false\ndisable_clustering = true\n'
-                 'unsafe_allow_api_audit_creation = true\nstorage "inmem" {}\n'
+                 'unsafe_allow_api_audit_creation = true\n'+storage+
                  'api_addr = "https://127.0.0.1:18200"\nlistener "tcp" {\n'
                  ' address = "127.0.0.1:18200"\n tls_cert_file = "'+str(bao_creds/"server.pem")+
                  '"\n tls_key_file = "'+str(bao_creds/"server.key")+
@@ -402,6 +408,11 @@ def qualify(commit,binary,out,archive_output):
             api("POST",c6.DATA,admin,{"options":{"cas":0},"data":{"fixture":v1}})
             change("genesis")
             cp1=f.checkpoint()
+            if recovery is not None:
+                recovery.configure(f,root,issuer,bao_home,exe,config,admin_ctx,unseal,logs,native)
+                recovery.pre_rotation(cp1["sha256"],e.digest(initial))
+                native=recovery.native
+                native_identity=pi.identity(native.pid,BAO_UID)
             spawn_proxy("serve",1)
             check("distinct_native_and_audit_principals",len({BROKER_UID,BAO_UID,*[a.UIDS[n] for n in o.NAMES]})==5)
             cmd,env=f.command("producer",MODULE,("own-probe",root,trust_pin,"1","serve"))
@@ -502,6 +513,14 @@ def qualify(commit,binary,out,archive_output):
             check("native_process_survived_all_broker_restarts",native.poll() is None and pi.identity(native.pid,BAO_UID)==native_identity)
             check("native_fixture_unchanged",unchanged(new_token,new_back[0]))
             api("GET",c6.DATA,old_token,ctx=new_back[0],want=(403,))
+            if recovery is not None:
+                stop_proxy()
+                spawn_proxy("serve-durable",2)
+                recovery.exercise(cp3["sha256"],e.digest(replacement),proxy,admin,
+                                  old_token,new_token,old_back,new_back,back_ids["auditor"],
+                                  old_front,new_front,front_ids["custodian"],front_ids["auditor"],
+                                  v1,v2,serial,private)
+                native=recovery.native
             for path in (audit,front_audit):
                 raw=o.regular(path,16*262144)
                 require(raw and all(x.encode() not in raw for x in private),"audit private material exposed")
@@ -510,13 +529,17 @@ def qualify(commit,binary,out,archive_output):
             received=f.transfer_copy(archive,"c7-final.zip")
             rr=f.receive(received,"restored",cp3["sha256"],trust_pin,archive_pin)
             check("distinct_recipient_verified",rr["events"]==3 and rr["signed_records"]==6 and rr["rotation_generation"]==2)
-            report=receipt(commit,rows,e.digest(initial),e.digest(replacement),trust_pin,cp3["sha256"],archive_pin)
+            report=(receipt(commit,rows,e.digest(initial),e.digest(replacement),trust_pin,cp3["sha256"],archive_pin)
+                    if recovery is None else recovery.receipt(commit,rows,e.digest(initial),e.digest(replacement),
+                                                              trust_pin,cp3["sha256"],archive_pin))
             h6.validate_public(archive,archive_pin,report)
             require(rows==list(CASES) and all(x.encode() not in b.encoded(report) for x in private),"C7 report disclosure/inventory")
             b.write_new(archive_output,o.regular(archive,transfer.LIMIT))
             b.write_new(out,b.encoded(report))
             return report
         finally:
+            if recovery is not None:
+                recovery.close()
             for p in (proxy,native):
                 if p is not None:
                     if p.poll() is None:p.kill();p.wait(timeout=5)

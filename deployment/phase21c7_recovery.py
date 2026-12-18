@@ -341,10 +341,12 @@ def qualify(commit,binary,out,archive_output,recovery=None):
             front_audit=root/"producer"/"front.jsonl";front_audit.touch(mode=0o600);os.chown(front_audit,BROKER_UID,BROKER_UID)
             config=bao_creds/"server.hcl"
             storage='storage "inmem" {}\n' if recovery is None else recovery.storage(bao_home)
-            write_credential(config,('disable_mlock = true\nui = false\ndisable_clustering = true\n'
+            clustering='disable_clustering = true\n' if recovery is None else 'cluster_addr = "https://127.0.0.1:18202"\n'
+            cluster_listener='' if recovery is None else ' cluster_address = "127.0.0.1:18202"\n'
+            write_credential(config,('disable_mlock = true\nui = false\n'+clustering+
                  'unsafe_allow_api_audit_creation = true\n'+storage+
                  'api_addr = "https://127.0.0.1:18200"\nlistener "tcp" {\n'
-                 ' address = "127.0.0.1:18200"\n tls_cert_file = "'+str(bao_creds/"server.pem")+
+                 ' address = "127.0.0.1:18200"\n'+cluster_listener+' tls_cert_file = "'+str(bao_creds/"server.pem")+
                  '"\n tls_key_file = "'+str(bao_creds/"server.key")+
                  '"\n tls_min_version = "tls13"\n tls_require_and_verify_client_cert = true\n'
                  ' tls_client_ca_file = "'+str(public/"backend-ca.pem")+'"\n}\n').encode(),BAO_UID)
@@ -353,7 +355,10 @@ def qualify(commit,binary,out,archive_output,recovery=None):
                              stdin=subprocess.DEVNULL,stdout=log,stderr=log)
             admin_ctx=back_ids["unregistered"][0]
             for _ in range(150):
-                require(native.poll() is None,"native OpenBao exited")
+                if native.poll() is not None:
+                    # Pre-initialization diagnostic only; no credentials exist yet.
+                    diagnostic=(issuer/"native.log").read_text(errors="replace")[-1600:]
+                    raise ValueError("native OpenBao exited before initialization: "+diagnostic)
                 try:
                     if call(admin_ctx,"GET","/sys/health")[0] in (200,501,503):break
                 except (OSError,http.client.HTTPException):pass
@@ -368,6 +373,7 @@ def qualify(commit,binary,out,archive_output,recovery=None):
             admin,unseal=init["root_token"],init["keys_base64"][0]
             private=[admin,unseal]
             require(api("PUT","/sys/unseal",data={"key":unseal})["sealed"] is False,"unseal failed")
+            if recovery is not None:recovery.wait_active(admin_ctx)
             api("PUT","/sys/audit/qe-file",admin,{"type":"file","options":{"file_path":str(audit),"log_raw":"false"}})
             api("POST","/sys/mounts/qe-provider",admin,{"type":"kv","options":{"version":"2"}})
             api("POST","/qe-provider/config",admin,{"cas_required":True})

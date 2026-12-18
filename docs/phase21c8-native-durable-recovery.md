@@ -1,21 +1,21 @@
-# Phase 21C.8 — native durable file storage, restart and cold restore
+# Phase 21C.8 — native durable Raft storage, restart and cold restore
 
 Baseline C.7: 934c47b8eb53919f2c2e417a3aed6fd2e9b34663 (24/24 hosted workflows).
 The prior C.7 fixture remains in-memory by default; C.8 opt-in uses an
-actual file store owned by the separately confined OpenBao UID. It runs the
+actual single-node integrated Raft store owned by the separately confined OpenBao UID. It runs the
 47 prior broker lifecycle cases and 56 new native storage recovery cases.
 The root supervisor controls the disposable store, CA, unseal key, and
 backup custody. No protected production credential storage is established.
 
 The root supervisor stops native OpenBao before taking private cold copies
-of the physical encrypted store. The inventory includes all directories and
+of the physical encrypted Raft store. The inventory includes all directories and
 regular files, bounded sizes and SHA-256 hashes, rejects symlinks and hard
 links, and is bound to the expected signed rotation checkpoint, binding
 digest, and generation by an externally retained manifest pin. Restore
 verifies the entire inventory before publishing a fresh destination and
 reinstates the native UID. The cold restore tree is fsynced before rename.
 No raw store snapshot, unseal material, bearer or raw logs are exported.
-This is a single-node stopped-process physical copy, not OpenBao Raft HA,
+This is a single-node stopped-process physical copy, not multi-node Raft HA or the official Raft snapshot API,
 online backup or an independently managed disaster recovery deployment.
 
 Native actual SIGKILL, restart and sealed lifecycle require manual correct
@@ -53,3 +53,10 @@ No provider access, actual API expenditure, model calls, economic evaluation,
 holdout release, real orders or promotion is authorized. Owner-controlled
 C.1/C.2 VM execution, protected credential store and independent cross-host
 custody, D7/D8/D9 and production admission remain blocked.
+
+The initial hosted candidate failed before initialization because the legacy
+file backend was removed in OpenBao v2.7. The corrected candidate retains
+the signed v2.7.3 release and uses supported single-node integrated Raft
+on a separate loopback cluster port. See the official release announcement:
+https://openbao.org/blog/release-v2-7-0/ and storage configuration:
+https://openbao.org/docs/configuration/storage/raft/.

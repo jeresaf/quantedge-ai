@@ -29,8 +29,8 @@ from deployment import phase21c7_recovery as c7
 require=b.require
 SOURCE_PATHS=(*c7.SOURCE_PATHS,"deployment/phase21c8_durable.py")
 MAX_FILES=8192
-MAX_BYTES=64*1024*1024
-MAX_FILE=8*1024*1024
+MAX_BYTES=128*1024*1024
+MAX_FILE=32*1024*1024
 CASES=(
     "persistent_native_storage_configured", "pre_rotation_graceful_stop",
     "pre_rotation_cold_backup_pinned", "pre_rotation_restart_sealed",
@@ -97,7 +97,7 @@ def inventory(root):
 def manifest(root,checkpoint,binding,generation):
     require(g.pin(checkpoint) and checkpoint!=o.ZERO and g.pin(binding) and binding!=o.ZERO and
             type(generation) is int and generation in (1,2),"snapshot authority invalid")
-    return b.seal({"classification":"PRIVATE_COLD_NATIVE_FILE_STORE_FIXTURE_ONLY","generation":generation,
+    return b.seal({"classification":"PRIVATE_COLD_NATIVE_RAFT_STORE_FIXTURE_ONLY","generation":generation,
                    "checkpoint_pin":checkpoint,"binding_sha256":binding,"entries":inventory(root)})
 
 
@@ -224,7 +224,7 @@ def receipt(commit,baseline,rows,initial,replacement,trust,checkpoint,archive_pi
                    "initial_binding_sha256":initial,"replacement_binding_sha256":replacement,"trust_pin":trust,
                    "checkpoint_pin":checkpoint,"public_archive_sha256":archive_pin,"binary_sha256":h6.BINARY_PIN,
                    "pre_rotation_snapshot_manifest_sha256":old_snapshot,"current_snapshot_manifest_sha256":new_snapshot,
-                   "broker_uid":c7.BROKER_UID,"openbao_uid":c7.BAO_UID,"actual_native_file_store":True,
+                   "broker_uid":c7.BROKER_UID,"openbao_uid":c7.BAO_UID,"actual_native_raft_store":True,
                    "actual_native_sigkill_count":1,"actual_native_graceful_stop_count":3,
                    "actual_native_restart_count":4,"actual_native_backup_restore":True,
                    "old_native_bearer_reappeared_in_stale_clone":True,"stale_native_clone_broker_access_denied":True,
@@ -265,11 +265,11 @@ class Recovery:
         self.rows.append(name)
 
     def storage(self,home):
-        self.store=home/"file-store"
+        self.store=home/"raft-store"
         self.store.mkdir(mode=0o700)
         os.chown(self.store,c7.BAO_UID,c7.BAO_UID)
         self.check("persistent_native_storage_configured",self.store.stat().st_uid==c7.BAO_UID)
-        return 'storage "file" { path = "'+str(self.store)+'" }\n'
+        return 'storage "raft" {\n path = "'+str(self.store)+'"\n node_id = "qe21c8-single"\n performance_multiplier = 1\n}\n'
 
     def configure(self,fixture,root,issuer,home,exe,config,admin_ctx,unseal,logs,native):
         self.f=fixture;self.root=root;self.issuer=issuer;self.home=home
@@ -317,10 +317,21 @@ class Recovery:
             time.sleep(.1)
         raise ValueError("persistent native restart not ready")
 
+    @staticmethod
+    def wait_active(ctx):
+        from deployment.phase21_openbao_fixture import call
+        for _ in range(250):
+            status,health=call(ctx,"GET","/sys/health")
+            if status==200:
+                require(health["initialized"] is True and health["sealed"] is False,"active native health mismatch")
+                return
+            require(status in (429,473,503),"unexpected native election status")
+            time.sleep(.1)
+        raise ValueError("native single-node Raft leader unavailable")
+
     def unseal_existing(self):
         require(self.api("PUT","/sys/unseal",data={"key":self.unseal})["sealed"] is False,"existing store not unsealed")
-        health=self.api("GET","/sys/health",want=(200,))
-        require(health["initialized"] is True and health["sealed"] is False,"native health after unseal")
+        self.wait_active(self.admin_ctx)
 
     def pre_rotation(self,checkpoint,binding):
         self.old_checkpoint=checkpoint;self.old_binding=binding

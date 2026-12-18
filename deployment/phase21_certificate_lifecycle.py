@@ -86,7 +86,7 @@ def crl_context(server_cert, server_key, ca, crl, bundle):
     return ctx
 
 def exercise(root, broker, front_cert, front_key, front_ca, back_cert, back_ca,
-             front_ids, back_ids, tokens, admin, upstream, tls_denied, private, rows, expected):
+             front_ids, back_ids, tokens, admin, upstream, tls_denied, private, rows, expected, c6=None):
     work = root / "certificate-lifecycle"
     work.mkdir(mode=0o700)
     front_issuer = FixtureCA(work / "front-issuer", front_ca, front_ca.parent / "ca.key", "1000")
@@ -221,8 +221,15 @@ def exercise(root, broker, front_cert, front_key, front_ca, back_cert, back_ca,
     live_rotation = exercise_c3(work, broker, front_cert, front_key, front_ca, back_cert,
                                 front_issuer, back_issuer, front_ids, back_ids, tokens,
                                 admin, private, expected, crl_context)
+    additional = {}
+    if c6 is not None:
+        from deployment.phase21c6_openbao import exercise as exercise_c6
+        additional["audited_native_rotation_qualification"] = exercise_c6(
+            root, work, broker, front_cert, front_key, front_ca, back_cert,
+            front_issuer, back_issuer, front_ids, back_ids, tokens, admin,
+            private, expected, crl_context, c6)
     return {"classification": "ISOLATED_REAL_CERTIFICATE_LIFECYCLE_ONLY",
-            "live_rotation_qualification": live_rotation,
+            "live_rotation_qualification": live_rotation, **additional,
             "fresh_leaf_keypairs_and_distinct_serials": True,
             "staged_front_overlap_and_cutover": True,
             "expired_and_not_yet_valid_front_and_backend_certificates_denied": True,

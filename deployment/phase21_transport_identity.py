@@ -137,6 +137,13 @@ class Handler(BaseHTTPRequestHandler):
         if gate is None:
             return self.process_unlocked()
         with gate.admission(getattr(self.server, "rotation_binding", {})) as active:
+            matches = getattr(self.server, "rotation_material_matches", None)
+            if active is not None and matches is not None:
+                try:
+                    if not matches(active):
+                        active = None
+                except (OSError, ValueError, TypeError, KeyError):
+                    active = None
             if active is None:
                 self.request_id = secrets.token_hex(16)
                 return self.reply(503, {"error": "rotation unavailable"}, "unknown", "rotation_locked")
@@ -201,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_DELETE = do_PUT = do_PATCH = do_HEAD = process
 
-def qualify(binary, commit):
+def qualify(binary, commit, c6=None):
     candidate(commit)
     isolation()
     binary = Path(binary).resolve(strict=True)
@@ -375,7 +382,7 @@ def qualify(binary, commit):
                         require(expected_state["version"] == 3, "unexpected pre-rotation version")
                         lifecycle = exercise_certificates(root, broker, front_cert, front_key, front_ca,
                                                           back_cert, back_ca, front_ids, back_ids, tokens,
-                                                          admin, upstream, tls_denied, private, rows, expected_state)
+                                                          admin, upstream, tls_denied, private, rows, expected_state, c6=c6)
                         lifecycle["case_count"] = len(rows) - cert_start
                         # Revocation must deny even a still-valid replacement front certificate.
                         upstream("revoke_gateway", "POST", "/auth/token/revoke", admin, {"token": tokens["gateway"]})

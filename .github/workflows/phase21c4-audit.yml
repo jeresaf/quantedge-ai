@@ -28,6 +28,8 @@ jobs:
             set -euo pipefail
             ip link set lo up
             env -i PATH="$1:/usr/bin:/bin" HOME="$2" PYTHONPATH="$3" PYTHONDONTWRITEBYTECODE=1 "$1/python" -B -m deployment.phase21c4_qualification qualify --distinct --commit "$4" --output "$5/report.json" --archive "$5/public-audit.zip"
+            status=$?
+            exit "$status"
           ' _ "$(dirname "$(command -v python)")" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$out"
           sudo chown "$(id -u):$(id -g)" "$out/report.json" "$out/public-audit.zip"
           python -B -m deployment.phase21c4_qualification verify --distinct --commit "$GITHUB_SHA" --report "$out/report.json" --report-pin "$(sha256sum "$out/report.json" | cut -d' ' -f1)" --archive "$out/public-audit.zip" --output "$out/verification.json"

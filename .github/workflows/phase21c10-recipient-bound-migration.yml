@@ -1,0 +1,78 @@
+name: Phase 21C10 recipient-bound staged migration
+on:
+  push:
+    branches: ['codex/phase-21-operational-identity']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Verify pinned release against upstream signed checksums
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/qe21-bao-evidence"
+          mkdir "$out"
+          private="$(mktemp -d)"
+          export GNUPGHOME="$private/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          trap 'rm -rf "$private"' EXIT
+          cd "$private"
+          base=https://github.com/openbao/openbao/releases/download/v2.7.3
+          asset=openbao_2.7.3_linux_amd64.tar.gz
+          for name in "$asset" checksums.txt checksums.txt.gpgsig; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 268435456 "$base/$name" -o "$name"
+          done
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 https://openbao.org/assets/openbao-gpg-pub-20240618.asc -o key.asc
+          gpg --batch --import key.asc
+          gpg --batch --with-colons --fingerprint --list-keys > key-list.txt
+          test "$(awk -F: '$1=="pub"{n++}END{print n}' key-list.txt)" = 1
+          test "$(awk -F: '$1=="fpr"{print $10;exit}' key-list.txt)" = 66D15FDD87287219C8E15478D200CD702853E6D0
+          gpg --batch --status-fd 1 --verify checksums.txt.gpgsig checksums.txt > "$out/signature-status.txt"
+          grep -q '^\[GNUPG:\] VALIDSIG ' "$out/signature-status.txt"
+          awk -v name="$asset" '$2==name || $2=="*"name {print; n++} END{if(n!=1)exit 1}' checksums.txt > "$out/release.sha256"
+          sha256sum --strict --check "$out/release.sha256"
+          cp checksums.txt checksums.txt.gpgsig key.asc "$out/"
+          python - "$asset" "$RUNNER_TEMP/qe21-bao" <<'PY'
+          import pathlib,sys,tarfile
+          with tarfile.open(sys.argv[1],"r:gz") as t:
+              matches=[m for m in t if pathlib.PurePosixPath(m.name).name=="bao"]
+              if len(matches)!=1 or not matches[0].isreg() or not 0<matches[0].size<=256*1024*1024:
+                  raise ValueError("unexpected binary inventory")
+              with t.extractfile(matches[0]) as src,open(sys.argv[2],"xb") as dst:
+                  data=src.read(matches[0].size+1)
+                  if len(data)!=matches[0].size:raise ValueError("truncated binary")
+                  dst.write(data)
+          pathlib.Path(sys.argv[2]).chmod(0o700)
+          PY
+          sha256sum "$RUNNER_TEMP/qe21-bao" | cut -d' ' -f1 > "$out/binary.sha256"
+      - name: Focused phase 21 regressions
+        run: python -B -m unittest discover -s tests -p 'test_phase21*.py'
+      - name: Run recipient-bound staged migration in disposable loopback and PID namespaces
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qe21-bao-evidence"
+          sudo unshare --net --pid --fork --mount-proc --kill-child -- bash -c '
+            set -euo pipefail
+            ip link set lo up
+            env -i PATH="$1:/usr/bin:/bin" HOME="$2" PYTHONPATH="$3" PYTHONDONTWRITEBYTECODE=1 "$1/python" -B -m deployment.phase21c10_migration qualify --commit "$4" --binary "$5" --output "$6/report.json" --archive "$6/public-audit.zip"
+            status=$?
+            exit "$status"
+          ' _ "$(dirname "$(command -v python)")" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/qe21-bao" "$out"
+          sudo chown "$(id -u):$(id -g)" "$out/report.json" "$out/public-audit.zip"
+          python -B -m deployment.phase21c10_migration verify --commit "$GITHUB_SHA" --report "$out/report.json" --report-pin "$(sha256sum "$out/report.json" | cut -d' ' -f1)" --archive "$out/public-audit.zip" --output "$out/verification.json"
+          (cd "$out"; sha256sum binary.sha256 checksums.txt checksums.txt.gpgsig key.asc release.sha256 signature-status.txt report.json public-audit.zip verification.json > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase21c10-recipient-bound-migration-evidence
+          path: ${{ runner.temp }}/qe21-bao-evidence/
+          if-no-files-found: error

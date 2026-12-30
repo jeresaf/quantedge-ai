@@ -1,4 +1,4 @@
-"""Native file-store OpenBao qualification in fresh loopback/PID namespaces.
+"""Native persistent Raft-store OpenBao qualification in fresh loopback/PID namespaces.
 
 Root supervises isolated disposable principals and deliberately restores only
 the native test store. Application-role subprocesses never receive native
@@ -101,9 +101,9 @@ class Fixture:
         self.store=root/"native/store";self.store.mkdir(mode=0o700)
         (root/"native/audit.jsonl").touch(mode=0o600,exist_ok=False)
         self.config=root/"native/server.hcl"
-        self.config.write_text('disable_mlock = true\nui = false\ndisable_clustering = true\nunsafe_allow_api_audit_creation = true\n'
-          'api_addr = "https://127.0.0.1:'+str(n.PORT)+'"\nstorage "file" {\n path = "'+str(self.store)+'"\n}\n'
-          'listener "tcp" {\n address = "127.0.0.1:'+str(n.PORT)+'"\n tls_cert_file = "'+str(native_pair[0])+
+        self.config.write_text('ui = false\ncluster_addr = "https://127.0.0.1:18425"\nunsafe_allow_api_audit_creation = true\n'
+          'api_addr = "https://127.0.0.1:'+str(n.PORT)+'"\nstorage "raft" {\n path = "'+str(self.store)+'"\n node_id = "qe21c14-single"\n performance_multiplier = 1\n}\n'
+          'listener "tcp" {\n address = "127.0.0.1:'+str(n.PORT)+'"\n cluster_address = "127.0.0.1:18425"\n tls_cert_file = "'+str(native_pair[0])+
           '"\n tls_key_file = "'+str(native_pair[1])+'"\n tls_min_version = "tls13"\n tls_require_and_verify_client_cert = true\n'
           ' tls_client_ca_file = "'+str(self.public/"native-ca.pem")+'"\n}\n')
         own_tree(root/"native",n.UIDS["bao"])
@@ -340,7 +340,7 @@ def qualify(commit,binary,out):
                 "source_receipt":n.source_receipt(commit),"c13_report_pin":n.C13_REPORT_PIN,"binary_sha256":f.m["binary_sha256"],
                 "case_count":len(CASES)+19,"additional_cases":list(CASES),"native_plan_cases":19,"signed_plan_observations":21,
                 "actual_uid_principals":n.UIDS,"report_pins":{name:a.digest(obj) for name,obj in files.items()},
-                "audit_public_pin":f.c["audit_public_pin"],"actual_native_backend":True,"native_storage":"file",
+                "audit_public_pin":f.c["audit_public_pin"],"actual_native_backend":True,"native_storage":"raft",
                 "physical_host_independently_attested":False,"actual_c1_c2_vm_acceptance":False,"production_application_integrated":False,**b.AUTHORITY})
             b.write_new(out/"summary.json",b.encoded(summary))
             return summary
@@ -392,7 +392,7 @@ def verify(commit,folder,summary_pin):
         "source_receipt":n.source_receipt(commit),"c13_report_pin":n.C13_REPORT_PIN,"binary_sha256":m["binary_sha256"],
         "case_count":len(CASES)+19,"additional_cases":list(CASES),"native_plan_cases":19,"signed_plan_observations":21,
         "actual_uid_principals":n.UIDS,"report_pins":{name:a.digest(obj) for name,obj in zip(("plan-report.json","final-report.json","observations.json","transitions.json"),(plan,final,obs,tr))},
-        "audit_public_pin":c["audit_public_pin"],"actual_native_backend":True,"native_storage":"file",
+        "audit_public_pin":c["audit_public_pin"],"actual_native_backend":True,"native_storage":"raft",
         "physical_host_independently_attested":False,"actual_c1_c2_vm_acceptance":False,"production_application_integrated":False,**b.AUTHORITY})
     require(b.encoded(summary)==b.encoded(expected),"summary/source/scope mismatch")
     return b.seal({"classification":"PHASE21C14_PINNED_NATIVE_EVIDENCE_VERIFIED_ONLY","candidate_commit":commit,

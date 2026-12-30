@@ -1,6 +1,6 @@
 # Phase 21C.14 — native authority integration and exact transaction reconciliation
 
-Scope: disposable single-machine OpenBao 2.7.3 file-storage fixture using
+Scope: disposable single-machine OpenBao 2.7.3 single-node Raft-storage fixture using
 fabricated values only. C.13 exact parent 16a2a461445b0e970e5f1830ace8872e5d02aaff
 has 30/30 completed successful workflows. Its externally retained public
 report SHA-256 is 0b152aa48cf07fdf3b0b0499310d3d00fe055c075b9eba4fe8f7a1aef3240e90.
@@ -75,7 +75,7 @@ request; this is not a production resumption protocol.
 - Check native ACL, CAS-required rejection of missing/stale CAS, TLS and
   cross-UID file denial; a live native outage returns HTTP 503 without a
   floor advance.
-- Cold-copy the actual stopped OpenBao file store at native version 2, then
+- Cold-copy the actual stopped OpenBao Raft store at native version 2, then
   version 3. Retain the current authority floor and restore the v2 store.
   Native auth and read may succeed, but the authority startup must refuse
   mismatch. Create an unrelated value at the same version 3 in the
@@ -102,9 +102,9 @@ running in fresh private namespaces. No native binary is bundled in evidence.
 
 This phase integrates real mTLS application-role request subprocesses with an
 actual native backend, **not the production trading application or provider
-services**, and is not a two- or three-physical-host run. File storage is a
-single-node persistent backend chosen for deterministic cold-restore tests;
-C.8's separate Raft fixture evidence remains historical. No HA or live-native
+services**, and is not a two- or three-physical-host run. The pinned OpenBao build rejected the legacy file backend. C.14 therefore uses the
+same supported single-node Raft storage family used by C.8, with deterministic
+cold-restore tests. No HA or live-native
 snapshot is qualified. The authority and retained floor are different
 directories on the same trusted virtual host with the same service UID; an
 administrator able to roll back the authority state, floor, and native

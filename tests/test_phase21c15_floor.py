@@ -99,9 +99,26 @@ class Contract(TestCase):
         policy=p.create(path,managed=scope);cfg=configuration();before=p.snapshot(path,policy["sha256"])
         with self.assertRaises(PermissionError):p.invoke(path,policy["sha256"],encode(cfg),cfg["sha256"],0)
         self.assertEqual(before,p.snapshot(path,policy["sha256"]))
-    def test_nonce_stable_across_role_and_version(self):
+    def test_marker_stable_and_nonce_role_scoped(self):
         scope={"classification":"C15_MANAGED_OFFLINE_PROVIDER_ONLY","run":self.c["run"],
           "config_pin":a.digest(self.c),"floor_binding_pin":a.digest(self.f),"role":"source"}
         p1=p.managed_request(scope,p.policy(managed=True)["sha256"],0,1,1)
         p2=p.managed_request(dict(scope,role="destination"),p.policy(managed=True)["sha256"],0,3,2)
-        self.assertEqual(p1["nonce"],p2["nonce"]);self.assertNotEqual(p1["value"],p2["value"])
+        self.assertNotEqual(p1["nonce"],p2["nonce"]);self.assertEqual(p1["value"],p2["value"])
+        self.assertEqual(p1["nonce"],p.managed_request(scope,p.policy(managed=True)["sha256"],0,1,2)["nonce"])
+    def test_denied_source_nonce_cannot_poison_destination(self):
+        def do(role,nonce,epoch,version,action,value=None):
+            return self.execute({"nonce":nonce,"epoch":epoch,"version":version,"action":action,"value":value},role)
+        do("operator","a"*32,1,1,"drain");do("operator","b"*32,2,1,"activate")
+        scope={"classification":"C15_MANAGED_OFFLINE_PROVIDER_ONLY","run":self.c["run"],
+               "config_pin":a.digest(self.c),"floor_binding_pin":a.digest(self.f),"role":"source"}
+        before=p.managed_request(scope,p.policy(managed=True)["sha256"],1,3,1)
+        after=p.managed_request(dict(scope,role="destination"),p.policy(managed=True)["sha256"],1,3,1)
+        self.assertEqual(self.execute(before,"source")["result"],"DENIED")
+        self.assertEqual(self.execute(after,"destination")["result"],"COMMITTED")
+        with self.assertRaisesRegex(ValueError,"managed task already committed"):self.execute(after,"destination")
+        self.assertEqual(self.backend.writes,1)
+        # The floor independently refuses a fabricated successor reusing the marker.
+        s=self.store.current();res,new=a.advance(self.c,s,"destination",a.public_request(dict(after,nonce=f.MANAGED_PREFIX+"f"*28,version=2)))
+        with self.assertRaises(ValueError):self.store.publish(a.digest(self.remote.read()),new)
+        self.assertEqual(self.store.current(),s)

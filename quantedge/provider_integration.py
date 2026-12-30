@@ -122,10 +122,12 @@ def managed_scope(root,role):
 def managed_request(scope,policy_sha256,task,epoch,version):
     from deployment import phase21c13_authority as a
     from deployment import phase21b_boundary as b
-    # Stable across retries, replicas, and restored application DBs.
-    intent=b.sha(b.canonical({"scope":scope,"policy":policy_sha256,"task":task}))
-    # Role is excluded from the nonce to make a task one-shot across cutover.
-    nonce=b.sha(b.canonical({"run":scope["run"],"policy":policy_sha256,"task":task}))[:32]
+    from deployment.phase21c15_floor import MANAGED_PREFIX
+    # The globally stable marker is consumed only by an actual committed write.
+    # Role-scoped nonces keep denied requests from poisoning another role.
+    intent=b.sha(b.canonical({"run":scope["run"],"config_pin":scope["config_pin"],
+                              "floor_binding_pin":scope["floor_binding_pin"],"policy":policy_sha256,"task":task}))
+    nonce=MANAGED_PREFIX+b.sha(b.canonical({"marker":intent,"role":scope["role"]}))[:28]
     return a.request_shape({"nonce":nonce,"action":"write","epoch":epoch,"version":version,
                             "value":"fabricated-"+intent[:32]})
 

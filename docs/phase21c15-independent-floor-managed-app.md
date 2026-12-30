@@ -29,10 +29,12 @@ worker, response validation and completion path gains an explicit managed
 fixture mode. Its policy fingerprint is distinct from the legacy offline
 policy; managed metadata and dispatch inventory must agree with that policy.
 The native authority commits a fabricated task marker before the SQLite
-reservation is durably published. The stable nonce is scoped to run, fixed
-managed policy and task (not role, local database path or current authority
-version), so a fresh replica or post-cutover role cannot replay the same
-dispatch. The legacy invocation API refuses a managed ledger. If online
+reservation is durably published. A role-scoped stable nonce prevents a denied source request from poisoning
+the destination role. A globally stable task marker is scoped to the run,
+pinned binding, fixed managed policy and task (not role, database path or
+version). Both the native authority and independent floor reject reuse of a
+committed managed marker. This protects fresh replicas and post-cutover roles
+without letting an uncommitted denial burn another role's task. The legacy invocation API refuses a managed ledger. If online
 authority or the independent floor is unavailable, no new reservation,
 worker execution or fallback occurs. Offline worker output and reservation
 outcome still use the existing validated provider fixture workflow.

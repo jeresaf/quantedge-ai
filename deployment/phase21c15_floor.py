@@ -16,6 +16,7 @@ BASELINE="efbf84190261eb26fd74dcbabc18570cd5cb97eb"
 C14_REPORT_PIN="70a869a6b23a0c2d354c2ab41de6d6bae809186af3800e7b22ec84a4d8b917c1"
 PORT=18426
 UID=11235
+MANAGED_PREFIX="c15a"
 APPLICATION_SRC=tuple("quantedge/"+name+".py" for name in (
     "__init__","admission","agent_profiles","experiment_registry","intelligence_architecture",
     "intelligence_budget","intelligence_capabilities","intelligence_checkpoint","intelligence_invocations",
@@ -43,6 +44,22 @@ def binding(obj,c,m):
     native={m[k] for k in ("native_ca_pin","native_server_pin","native_bridge_pin")}
     require(all(a.pin(v) for v in pins) and len(set(pins))==4 and not (front|native).intersection(pins),"separate floor trust")
     return obj
+
+def managed_marker(req):
+    return req["action"]=="write" and req["nonce"].startswith(MANAGED_PREFIX)
+
+def managed_already_committed(state,req):
+    return managed_marker(req) and any(managed_marker(row["request"]) and row["result"]=="COMMITTED"
+           and row["request"]["value_hash"]==req["value_hash"] for row in state["events"])
+
+def validate_managed_history(state):
+    seen=set()
+    for row in state["events"]:
+        req=row["request"]
+        if managed_marker(req) and row["result"]=="COMMITTED":
+            require(req["value_hash"] not in seen,"duplicate committed managed task")
+            seen.add(req["value_hash"])
+    return state
 
 def committed(c,m,f,s):
     return {**n.floor_for(c,m,s),"custody_binding_pin":a.digest(f)}
@@ -76,7 +93,7 @@ class FloorStore:
         if not (stat.S_ISREG(s.st_mode) and s.st_uid==os.geteuid() and stat.S_IMODE(s.st_mode)==0o600):
             os.close(fd);raise ValueError("floor lock boundary")
         fcntl.flock(fd,fcntl.LOCK_EX);return os.fdopen(fd,"rb+")
-    def current(self):return a.validate_state(self.c,a.read(self.state,True))
+    def current(self):return validate_managed_history(a.validate_state(self.c,a.read(self.state,True)))
     def initialize(self):
         with self.locked():a.atomic(self.state,a.initial(self.c),True)
     def signed(self,s):return o.signed(self.signer,receipt_body(self.c,self.m,self.f,s))
@@ -85,6 +102,7 @@ class FloorStore:
     def publish(self,expected,event):
         with self.locked():
             s=self.current();require(expected==a.digest(committed(self.c,self.m,self.f,s)),"stale floor CAS")
+            require(not managed_already_committed(s,event["request"]),"managed task already committed")
             nxt,row=a.advance(self.c,s,event["role"],event["request"])
             require(b.encoded(row)==b.encoded(event),"nonexact floor event")
             a.atomic(self.state,nxt);return self.signed(nxt)
@@ -145,7 +163,7 @@ class Authority(n.NativeAuthority):
         return a.validate_state(self.c,a.read(self.state,True)),self.remote.read()
     def checked(self):
         require(not self.has_pending(),"pending intent requires explicit reconciliation")
-        s,fl=self.local_state()
+        s,fl=self.local_state();validate_managed_history(s)
         require(fl==committed(self.c,self.m,self.f,s),"remote floor mismatch")
         require(self.backend.observe()==n.native_expected(self.c,s),"native commitment mismatch")
         return s
@@ -158,7 +176,9 @@ class Authority(n.NativeAuthority):
     def execute(self,role,peer_ip,peer_pin,req):
         require(role in a.ROLES and peer_ip==self.c["clients"][role]["ip"] and peer_pin==self.c["clients"][role]["cert_pin"],"peer identity mismatch")
         with self.locked():
-            s=self.checked();nxt,row=a.advance(self.c,s,role,a.public_request(req));p=n.intent_for(self.c,self.m,s,nxt,row)
+            s=self.checked();public=a.public_request(req)
+            require(not managed_already_committed(s,public),"managed task already committed")
+            nxt,row=a.advance(self.c,s,role,public);p=n.intent_for(self.c,self.m,s,nxt,row)
             a.atomic(self.pending,p,True);self.inject("after_intent")
             if row["result"]=="COMMITTED" and row["request"]["action"]=="write":
                 self.backend.write(p["before"]["native_commitment"],req,p["after"]["native_commitment"])
@@ -172,6 +192,9 @@ class Authority(n.NativeAuthority):
         with self.locked():
             p=a.read(self.pending,True);s,fl=self.local_state()
             require(a.pin(pending_pin) and a.pin(floor_pin) and a.digest(p)==pending_pin and a.digest(fl)==floor_pin,"external reconciliation pins")
+            old,successor=n.intent_states(self.c,self.m,s,p)
+            require(not managed_already_committed(old,p["event"]["request"]),"managed pending task already committed")
+            validate_managed_history(successor)
             observed=self.backend.observe();decision,nxt=n.reconcile_decision(self.c,self.m,s,native_floor(fl),p,observed)
             if decision=="FORWARD_RECONCILED":
                 if s!=nxt:a.atomic(self.state,nxt)

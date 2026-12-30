@@ -153,7 +153,7 @@ def qualify(commit,binary,out):
             r=f.app(role,action,task,epoch,version,ledger);apps.append(r);return r
         def deny(*args,**kwargs):return call(*args,**kwargs)["status"]=="DENIED"
         def raw(role,label,epoch,version,action="write",value=None):
-            req=q14.request(c,label,epoch,version,action,value);return req,f.client(role,req)
+            req=q14.request(c,label,epoch,version,action,value);req["nonce"]="c150"+req["nonce"][4:];return req,f.client(role,req)
         try:
             f.run("floor","floor-init");f.start_floor();f.initialize();f.start_authority()
             check("six_distinct_principals");check("separate_floor_tls_and_signing")
@@ -237,12 +237,12 @@ def verify(commit,folder,pin):
         ("destination","invoke",2,"primary","DENIED"),("destination","invoke",2,"primary","DENIED")]
     require([(x["scope"]["role"],x["action"],x["task"],x["ledger"],x["status"]) for x in rows]==wanted,"app exact plan")
     require(all(event in body["state"]["events"] for row in rows for event in row["dispatch"]),"app/floor dispatch mismatch")
-    events=body["state"]["events"]
+    events=f15.validate_managed_history(body["state"])["events"]
     require([(x["role"],x["request"]["action"],x["result"]) for x in events]==[
-        ("source","write","COMMITTED"),("source","write","REPLAY"),("operator","drain","COMMITTED"),
-        ("operator","activate","COMMITTED"),("source","write","DENIED"),("destination","write","REPLAY"),
+        ("source","write","COMMITTED"),("operator","drain","COMMITTED"),
+        ("operator","activate","COMMITTED"),("source","write","DENIED"),
         ("destination","write","COMMITTED"),("destination","write","COMMITTED"),
-        ("destination","write","REPLAY"),("destination","write","COMMITTED"),("destination","write","COMMITTED")]
+        ("destination","write","COMMITTED"),("destination","write","COMMITTED")]
         and body["native"]["version"]==6,"exact floor journal inventory")
     require(len(faults)==4,"fault inventory")
     for i,(point,row) in enumerate(zip(n.FAULTS,faults)):

@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import json
+import http.client
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -19,7 +20,7 @@ from . import provider_expenditure as budget
 
 FAILURE_STATUSES=tuple(FAILURES)
 
-def policy(mode="normal"):
+def policy(mode="normal",*,managed=False):
     if type(mode) is not str or mode not in MODES:
         raise ValueError("unknown fixed worker mode")
     c=configuration()
@@ -33,6 +34,8 @@ def policy(mode="normal"):
           "automatic_retry":False,"automatic_fallback":False,
           "provider_connected":False,"research_admission":False,
           "production_admission":False,"release_authorized":False,"promotion":"BLOCKED"}
+    if managed is True:body["authority_dispatch"]="C15_REQUIRED"
+    elif managed is not False:raise ValueError("invalid managed policy flag")
     return dict(body,sha256=digest(body))
 
 def context(task):
@@ -73,7 +76,8 @@ def read(db,expected_policy_sha256):
     meta=db.execute("SELECT policy FROM integration_meta LIMIT 2").fetchall()
     if len(meta)!=1 or type(meta[0][0]) is not str or len(meta[0][0])>8192:
         raise ValueError("invalid integration metadata")
-    p=policy(json.loads(meta[0][0])["fault_mode"])
+    stored=json.loads(meta[0][0])
+    p=policy(stored["fault_mode"],managed=stored.get("authority_dispatch")=="C15_REQUIRED")
     if meta[0][0]!=canonical(p) or p["sha256"]!=expected_policy_sha256:
         raise ValueError("integration policy mismatch")
     s=budget.read(db)
@@ -90,10 +94,89 @@ def read(db,expected_policy_sha256):
         if raw!=canonical(expected):
             raise ValueError("integration evidence mismatch")
         accepted.append(expected)
+    scope=managed_meta(db)
+    if (scope is not None)!=(p.get("authority_dispatch")=="C15_REQUIRED"):
+        raise ValueError("managed policy and ledger metadata disagree")
+    if scope is not None:
+        reservations={x["seq"]:x for x in s["events"] if x["kind"]=="RESERVATION"}
+        dispatch=db.execute("SELECT seq,event FROM managed_dispatch ORDER BY seq LIMIT 3").fetchall()
+        if len(dispatch)!=len(reservations) or {x[0] for x in dispatch}!=set(reservations):
+            raise ValueError("managed dispatch inventory mismatch")
+        for seq,raw in dispatch:
+            if type(raw) is not str or len(raw)>8192:raise ValueError("managed dispatch size")
+            event=json.loads(raw)
+            if canonical(event)!=raw:raise ValueError("managed dispatch encoding")
+            validate_managed_record(scope,p,reservations[seq],event)
     return p,s,accepted
 
-def create(path,mode="normal"):
-    p=policy(mode)
+def managed_scope(root,role):
+    # Only the reviewed local C.15 authority can be selected, never real provider transport.
+    from deployment import phase21c15_floor as floor
+    from deployment import phase21c13_authority as a
+    pub,c,m,f=floor.materials(Path(root))
+    if role not in ("source","destination"):
+        raise PermissionError("managed fixture application role required")
+    return {"classification":"C15_MANAGED_OFFLINE_PROVIDER_ONLY","run":c["run"],
+            "config_pin":a.digest(c),"floor_binding_pin":a.digest(f),"role":role}
+
+def managed_request(scope,policy_sha256,task,epoch,version):
+    from deployment import phase21c13_authority as a
+    from deployment import phase21b_boundary as b
+    # Stable across retries, replicas, and restored application DBs.
+    intent=b.sha(b.canonical({"scope":scope,"policy":policy_sha256,"task":task}))
+    # Role is excluded from the nonce to make a task one-shot across cutover.
+    nonce=b.sha(b.canonical({"run":scope["run"],"policy":policy_sha256,"task":task}))[:32]
+    return a.request_shape({"nonce":nonce,"action":"write","epoch":epoch,"version":version,
+                            "value":"fabricated-"+intent[:32]})
+
+def managed_meta(db):
+    exists=db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='managed_authority'").fetchall()
+    if not exists:
+        if db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='managed_dispatch'").fetchall():
+            raise ValueError("orphan managed dispatch ledger")
+        return None
+    rows=db.execute("SELECT scope FROM managed_authority LIMIT 2").fetchall()
+    if len(rows)!=1 or type(rows[0][0]) is not str or len(rows[0][0])>2048:
+        raise ValueError("invalid managed scope")
+    scope=json.loads(rows[0][0])
+    from deployment import phase21c13_authority as a
+    a.exact(scope,("classification","run","config_pin","floor_binding_pin","role"))
+    if (rows[0][0]!=canonical(scope) or scope["classification"]!="C15_MANAGED_OFFLINE_PROVIDER_ONLY"
+            or not a.nonce(scope["run"]) or not a.pin(scope["config_pin"]) or not a.pin(scope["floor_binding_pin"])
+            or scope["role"] not in ("source","destination")):
+        raise ValueError("invalid managed scope")
+    return scope
+
+def validate_managed_record(scope,p,reservation,record):
+    from deployment import phase21c13_authority as a
+    from deployment import phase21b_boundary as b
+    if type(record) is not dict or record.get("result")!="COMMITTED" or record.get("role")!=scope["role"]:
+        raise PermissionError("managed dispatch not committed")
+    req=record["request"]
+    expected=managed_request(scope,p["sha256"],reservation["task"],req["epoch"],req["version"])
+    if (a.public_request(expected)!=req or record["version"]!=req["version"]+1
+            or record["epoch"]!=req["epoch"] or record["value_hash"]!=req["value_hash"]
+            or record["sha256"]!=b.sha(b.canonical({k:v for k,v in record.items() if k!="sha256"}))):
+        raise ValueError("managed receipt mismatch")
+
+def managed_dispatch(db,p,row,scope,root,role,epoch,version):
+    from deployment import phase21c15_floor as floor
+    from deployment import phase21c13_authority as a
+    pub,c,_,_=floor.materials(Path(root))
+    if managed_scope(root,role)!=scope:
+        raise PermissionError("managed scope mismatch")
+    req=managed_request(scope,p["sha256"],row["task"],epoch,version)
+    try:
+        out=a.request(c,role,pub/"front-ca.pem",Path(root)/role/"leaf.pem",Path(root)/role/"key.pem",req,timeout=12)
+    except (OSError,ValueError,http.client.HTTPException):
+        raise PermissionError("managed authority unavailable; no fallback") from None
+    if out["status"]!=200 or out["response"]["record"]["result"]!="COMMITTED":
+        raise PermissionError("managed authority denied; no fallback")
+    event=out["response"]["record"];validate_managed_record(scope,p,row,event)
+    db.execute("INSERT INTO managed_dispatch VALUES(?,?)",(row["seq"],canonical(event)))
+
+def create(path,mode="normal",*,managed=None):
+    p=policy(mode,managed=managed is not None)
     path=Path(path)
     with TemporaryDirectory(dir=path.parent) as tmp:
         dbpath=Path(tmp)/"integration.db"
@@ -103,6 +186,11 @@ def create(path,mode="normal"):
             db.execute("CREATE TABLE integration_meta(policy TEXT NOT NULL)")
             db.execute("CREATE TABLE integration_evidence(seq INTEGER PRIMARY KEY,receipt TEXT NOT NULL,response BLOB)")
             db.execute("INSERT INTO integration_meta VALUES(?)",(canonical(p),))
+            if managed is not None:
+                db.execute("CREATE TABLE managed_authority(scope TEXT NOT NULL)")
+                db.execute("CREATE TABLE managed_dispatch(seq INTEGER PRIMARY KEY,event TEXT NOT NULL)")
+                db.execute("INSERT INTO managed_authority VALUES(?)",(canonical(managed),))
+                managed_meta(db)
             read(db,p["sha256"])
         publish_file(dbpath,path)
     return p
@@ -113,7 +201,7 @@ def snapshot(path,expected_policy_sha256):
         p,s,rows=read(db,expected_policy_sha256)
         return {"policy":p,"ledger":s,"evidence":rows}
 
-def reserve(path,expected_policy_sha256,config_raw,config_sha256,task):
+def reserve(path,expected_policy_sha256,config_raw,config_sha256,task,*,managed=None):
     # The only allowed configuration has no credential or endpoint.
     c=validate_configuration(config_raw,config_sha256)
     if c["credential_reference"] is not None or c["endpoint"] is not None:
@@ -124,6 +212,12 @@ def reserve(path,expected_policy_sha256,config_raw,config_sha256,task):
         if p["configuration_sha256"]!=c["sha256"]:
             raise PermissionError("configuration does not match integration policy")
         row=budget.reservation(task,len(s["events"])+1,s["head"],s["charged"],s["active"])
+        scope=managed_meta(db)
+        if scope is None and managed is not None:raise PermissionError("managed ledger required")
+        if scope is not None:
+            if managed is None:raise PermissionError("managed ledger requires online authority")
+            root,role,epoch,version=managed
+            managed_dispatch(db,p,row,scope,root,role,epoch,version)
         db.execute("INSERT INTO events VALUES(?,?)",(row["seq"],canonical(row)))
         read(db,expected_policy_sha256)
         return p,row
@@ -143,7 +237,18 @@ def finish(path,expected_policy_sha256,task,reservation_sha256,worker_status,raw
         return receipt
 
 def invoke(path,expected_policy_sha256,config_raw,config_sha256,task):
-    p,row=reserve(path,expected_policy_sha256,config_raw,config_sha256,task)
+    return _invoke(path,expected_policy_sha256,config_raw,config_sha256,task)
+
+def invoke_managed(path,expected_policy_sha256,config_raw,config_sha256,task,*,root,role,epoch,version):
+    """Single authority-committed dispatch of an existing offline provider task.
+
+    A transport ambiguity is deliberately not retried. Native commit is not a
+    promise of subsequent worker completion; the existing ledger owns outcome.
+    """
+    return _invoke(path,expected_policy_sha256,config_raw,config_sha256,task,managed=(root,role,epoch,version))
+
+def _invoke(path,expected_policy_sha256,config_raw,config_sha256,task,*,managed=None):
+    p,row=reserve(path,expected_policy_sha256,config_raw,config_sha256,task,managed=managed)
     req=budget.request(task)
     if row["request_sha256"]!=req["sha256"]:
         raise RuntimeError("reserved request mismatch")

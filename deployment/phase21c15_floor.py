@@ -187,20 +187,27 @@ def materials(root):
     f=binding(a.read(pub/"floor-binding.json"),c,m);return pub,c,m,f
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("action",choices=("floor-init","floor-serve","floor-report","init","serve","probe","report","reconcile","deny-files","floor-direct","negative-cas"))
+    p=argparse.ArgumentParser();p.add_argument("action",choices=("floor-init","floor-serve","floor-report","floor-deny-files","init","serve","probe","report","reconcile","deny-files","floor-direct","negative-cas"))
     p.add_argument("--root",type=Path,required=True);p.add_argument("--role",choices=a.ROLES);p.add_argument("--fault",choices=n.FAULTS)
     p.add_argument("--pending-pin");p.add_argument("--floor-pin");args=p.parse_args()
     root=args.root;pub,c,m,f=materials(root)
     try:
         if args.action.startswith("floor-") and args.action!="floor-direct":
             n.process_identity(UID);store=FloorStore(c,m,f,root/"custody",root/"floor-signer")
-            if args.action=="floor-init":store.initialize()
+            if args.action=="floor-deny-files":
+                for path in (root/"state/state.json",root/"bridge/key.pem",root/"native/key.pem",root/"authority/key.pem",root/"source/key.pem",root/"destination/key.pem"):
+                    try:
+                        with path.open("rb"):pass
+                    except PermissionError:continue
+                    raise ValueError("foreign authority or native private file accessible")
+                print("DENIED")
+            elif args.action=="floor-init":store.initialize()
             elif args.action=="floor-report":print(b.encoded(store.report()).decode(),end="")
             else:
                 with floor_listener(store,pub/"floor-ca.pem",root/"floor-server/leaf.pem",root/"floor-server/key.pem") as server:
                     print("READY",flush=True);server.serve_forever()
             return
-        role=args.role if args.action in ("floor-direct","deny-files") else "authority"
+        role=(args.role or "authority") if args.action in ("floor-direct","deny-files") else "authority"
         n.process_identity(n.UIDS[role])
         if args.action=="deny-files":
             for path in (root/"custody/state.json",root/"floor-signer/key.pem",root/"floor-server/key.pem",root/"floor-client/key.pem"):

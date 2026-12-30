@@ -157,7 +157,7 @@ def qualify(commit,binary,out):
         try:
             f.run("floor","floor-init");f.start_floor();f.initialize();f.start_authority()
             check("six_distinct_principals");check("separate_floor_tls_and_signing")
-            check("floor_files_denied",all(f.run(r,"deny-files")[0]==b"DENIED\n" for r in ("authority",*a.ROLES)))
+            check("floor_files_denied",all(f.run(r,"deny-files")[0]==b"DENIED\n" for r in ("authority",*a.ROLES)) and f.run("floor","floor-deny-files")[0]==b"DENIED\n")
             check("floor_direct_tls_denied",all(f.run(r,"floor-direct")[0]==b"DENIED\n" for r in a.ROLES))
             check("stale_floor_cas_denied",f.run("authority","negative-cas")[0]==b"DENIED\n")
             f.app("source","create");f.app("source","create",ledger="replica");f.app("destination","create")

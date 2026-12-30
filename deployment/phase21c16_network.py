@@ -31,7 +31,9 @@ UIDS = {**n.UIDS, "native": n.UIDS["bao"], "floor": f15.UID}
 SRC = (*f15.SRC, "deployment/phase21c16_network.py",
        "deployment/phase21c16_qualification.py", "tests/test_phase21c16_network.py",
        "deployment/phase21c17_application.py", "deployment/phase21c17_qualification.py",
-       "tests/test_phase21c17_application.py")
+       "tests/test_phase21c17_application.py",
+       "deployment/phase21c18_recovery.py", "deployment/phase21c18_qualification.py",
+       "deployment/phase21c18_owner.py", "tests/test_phase21c18_recovery.py")
 require = b.require
 
 

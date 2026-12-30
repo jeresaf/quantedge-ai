@@ -20,7 +20,7 @@ from . import provider_expenditure as budget
 
 FAILURE_STATUSES=tuple(FAILURES)
 
-def policy(mode="normal",*,managed=False):
+def policy(mode="normal",*,managed=False,network=False):
     if type(mode) is not str or mode not in MODES:
         raise ValueError("unknown fixed worker mode")
     c=configuration()
@@ -34,8 +34,10 @@ def policy(mode="normal",*,managed=False):
           "automatic_retry":False,"automatic_fallback":False,
           "provider_connected":False,"research_admission":False,
           "production_admission":False,"release_authorized":False,"promotion":"BLOCKED"}
-    if managed is True:body["authority_dispatch"]="C15_REQUIRED"
-    elif managed is not False:raise ValueError("invalid managed policy flag")
+    if type(managed) is not bool or type(network) is not bool or (network and not managed):
+        raise ValueError("invalid managed policy flag")
+    if network and mode!="normal":raise ValueError("C17 requires the exact normal offline policy")
+    if managed:body["authority_dispatch"]="C17_REQUIRED" if network else "C15_REQUIRED"
     return dict(body,sha256=digest(body))
 
 def context(task):
@@ -77,7 +79,9 @@ def read(db,expected_policy_sha256):
     if len(meta)!=1 or type(meta[0][0]) is not str or len(meta[0][0])>8192:
         raise ValueError("invalid integration metadata")
     stored=json.loads(meta[0][0])
-    p=policy(stored["fault_mode"],managed=stored.get("authority_dispatch")=="C15_REQUIRED")
+    dispatch_mode=stored.get("authority_dispatch")
+    p=policy(stored["fault_mode"],managed=dispatch_mode in ("C15_REQUIRED","C17_REQUIRED"),
+             network=dispatch_mode=="C17_REQUIRED")
     if meta[0][0]!=canonical(p) or p["sha256"]!=expected_policy_sha256:
         raise ValueError("integration policy mismatch")
     s=budget.read(db)
@@ -95,7 +99,8 @@ def read(db,expected_policy_sha256):
             raise ValueError("integration evidence mismatch")
         accepted.append(expected)
     scope=managed_meta(db)
-    if (scope is not None)!=(p.get("authority_dispatch")=="C15_REQUIRED"):
+    expected_dispatch=None if scope is None else ("C17_REQUIRED" if scope["classification"]==NETWORK_SCOPE else "C15_REQUIRED")
+    if expected_dispatch!=p.get("authority_dispatch"):
         raise ValueError("managed policy and ledger metadata disagree")
     if scope is not None:
         reservations={x["seq"]:x for x in s["events"] if x["kind"]=="RESERVATION"}
@@ -109,15 +114,39 @@ def read(db,expected_policy_sha256):
             validate_managed_record(scope,p,reservations[seq],event)
     return p,s,accepted
 
-def managed_scope(root,role):
-    # Only the reviewed local C.15 authority can be selected, never real provider transport.
-    from deployment import phase21c15_floor as floor
+LOOPBACK_SCOPE="C15_MANAGED_OFFLINE_PROVIDER_ONLY"
+NETWORK_SCOPE="C17_MANAGED_NETWORK_OFFLINE_PROVIDER_ONLY"
+
+def network_scope(c,f,t,role):
     from deployment import phase21c13_authority as a
-    pub,c,m,f=floor.materials(Path(root))
     if role not in ("source","destination"):
         raise PermissionError("managed fixture application role required")
-    return {"classification":"C15_MANAGED_OFFLINE_PROVIDER_ONLY","run":c["run"],
-            "config_pin":a.digest(c),"floor_binding_pin":a.digest(f),"role":role}
+    return {"classification":NETWORK_SCOPE,"run":c["run"],"config_pin":a.digest(c),
+            "floor_binding_pin":a.digest(f),"network_pin":a.digest(t),
+            "network_scope":t["scope"],"role":role}
+
+def managed_materials(root,role,*,network_pin=None,attest=None):
+    from deployment import phase21c13_authority as a
+    if role not in ("source","destination"):
+        raise PermissionError("managed fixture application role required")
+    try:
+        if network_pin is None:
+            if attest is not None:raise PermissionError("owner attestation requires network binding")
+            from deployment import phase21c15_floor as floor
+            pub,c,_,f=floor.materials(Path(root))
+            return pub,c,{"classification":LOOPBACK_SCOPE,"run":c["run"],
+                         "config_pin":a.digest(c),"floor_binding_pin":a.digest(f),"role":role}
+        from deployment import phase21c16_network as net
+        pub,c,_,f,t=net.materials(Path(root),network_pin)
+        # Applies both to ledger creation and every authority-committed dispatch;
+        # actual owner VM checks are not replaced by hosted namespace checks.
+        net.preflight(c,t,role,attest)
+        return pub,c,network_scope(c,f,t,role)
+    except (ValueError,KeyError,TypeError,OSError) as exc:
+        raise PermissionError("managed material or execution identity denied") from None
+
+def managed_scope(root,role,*,network_pin=None,attest=None):
+    return managed_materials(root,role,network_pin=network_pin,attest=attest)[2]
 
 def managed_request(scope,policy_sha256,task,epoch,version):
     from deployment import phase21c13_authority as a
@@ -125,8 +154,10 @@ def managed_request(scope,policy_sha256,task,epoch,version):
     from deployment.phase21c15_floor import MANAGED_PREFIX
     # The globally stable marker is consumed only by an actual committed write.
     # Role-scoped nonces keep denied requests from poisoning another role.
-    intent=b.sha(b.canonical({"run":scope["run"],"config_pin":scope["config_pin"],
-                              "floor_binding_pin":scope["floor_binding_pin"],"policy":policy_sha256,"task":task}))
+    identity={"run":scope["run"],"config_pin":scope["config_pin"],
+              "floor_binding_pin":scope["floor_binding_pin"],"policy":policy_sha256,"task":task}
+    if scope["classification"]==NETWORK_SCOPE:identity["network_pin"]=scope["network_pin"]
+    intent=b.sha(b.canonical(identity))
     nonce=MANAGED_PREFIX+b.sha(b.canonical({"marker":intent,"role":scope["role"]}))[:28]
     return a.request_shape({"nonce":nonce,"action":"write","epoch":epoch,"version":version,
                             "value":"fabricated-"+intent[:32]})
@@ -142,8 +173,13 @@ def managed_meta(db):
         raise ValueError("invalid managed scope")
     scope=json.loads(rows[0][0])
     from deployment import phase21c13_authority as a
-    a.exact(scope,("classification","run","config_pin","floor_binding_pin","role"))
-    if (rows[0][0]!=canonical(scope) or scope["classification"]!="C15_MANAGED_OFFLINE_PROVIDER_ONLY"
+    keys=("classification","run","config_pin","floor_binding_pin","role")
+    if scope.get("classification")==NETWORK_SCOPE:
+        a.exact(scope,(*keys,"network_pin","network_scope"))
+        if not a.pin(scope["network_pin"]) or scope["network_scope"] not in ("HOSTED_NETNS","OWNER_VM"):
+            raise ValueError("invalid managed network scope")
+    else:a.exact(scope,keys)
+    if (rows[0][0]!=canonical(scope) or scope["classification"] not in (LOOPBACK_SCOPE,NETWORK_SCOPE)
             or not a.nonce(scope["run"]) or not a.pin(scope["config_pin"]) or not a.pin(scope["floor_binding_pin"])
             or scope["role"] not in ("source","destination")):
         raise ValueError("invalid managed scope")
@@ -161,11 +197,10 @@ def validate_managed_record(scope,p,reservation,record):
             or record["sha256"]!=b.sha(b.canonical({k:v for k,v in record.items() if k!="sha256"}))):
         raise ValueError("managed receipt mismatch")
 
-def managed_dispatch(db,p,row,scope,root,role,epoch,version):
-    from deployment import phase21c15_floor as floor
+def managed_dispatch(db,p,row,scope,root,role,epoch,version,network_pin=None,attest=None):
     from deployment import phase21c13_authority as a
-    pub,c,_,_=floor.materials(Path(root))
-    if managed_scope(root,role)!=scope:
+    pub,c,actual=managed_materials(root,role,network_pin=network_pin,attest=attest)
+    if actual!=scope:
         raise PermissionError("managed scope mismatch")
     req=managed_request(scope,p["sha256"],row["task"],epoch,version)
     try:
@@ -178,7 +213,7 @@ def managed_dispatch(db,p,row,scope,root,role,epoch,version):
     db.execute("INSERT INTO managed_dispatch VALUES(?,?)",(row["seq"],canonical(event)))
 
 def create(path,mode="normal",*,managed=None):
-    p=policy(mode,managed=managed is not None)
+    p=policy(mode,managed=managed is not None,network=isinstance(managed,dict) and managed.get("classification")==NETWORK_SCOPE)
     path=Path(path)
     with TemporaryDirectory(dir=path.parent) as tmp:
         dbpath=Path(tmp)/"integration.db"
@@ -218,8 +253,8 @@ def reserve(path,expected_policy_sha256,config_raw,config_sha256,task,*,managed=
         if scope is None and managed is not None:raise PermissionError("managed ledger required")
         if scope is not None:
             if managed is None:raise PermissionError("managed ledger requires online authority")
-            root,role,epoch,version=managed
-            managed_dispatch(db,p,row,scope,root,role,epoch,version)
+            if len(managed) not in (4,6):raise PermissionError("managed dispatch arguments")
+            managed_dispatch(db,p,row,scope,*managed)
         db.execute("INSERT INTO events VALUES(?,?)",(row["seq"],canonical(row)))
         read(db,expected_policy_sha256)
         return p,row
@@ -241,13 +276,13 @@ def finish(path,expected_policy_sha256,task,reservation_sha256,worker_status,raw
 def invoke(path,expected_policy_sha256,config_raw,config_sha256,task):
     return _invoke(path,expected_policy_sha256,config_raw,config_sha256,task)
 
-def invoke_managed(path,expected_policy_sha256,config_raw,config_sha256,task,*,root,role,epoch,version):
+def invoke_managed(path,expected_policy_sha256,config_raw,config_sha256,task,*,root,role,epoch,version,network_pin=None,attest=None):
     """Single authority-committed dispatch of an existing offline provider task.
 
     A transport ambiguity is deliberately not retried. Native commit is not a
     promise of subsequent worker completion; the existing ledger owns outcome.
     """
-    return _invoke(path,expected_policy_sha256,config_raw,config_sha256,task,managed=(root,role,epoch,version))
+    return _invoke(path,expected_policy_sha256,config_raw,config_sha256,task,managed=(root,role,epoch,version,network_pin,attest))
 
 def _invoke(path,expected_policy_sha256,config_raw,config_sha256,task,*,managed=None):
     p,row=reserve(path,expected_policy_sha256,config_raw,config_sha256,task,managed=managed)

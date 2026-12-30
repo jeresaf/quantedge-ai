@@ -1,7 +1,7 @@
 """Fixed private cross-node authority transport. Fabricated fixture only.
 
 Hosted namespaces and owner-operated VMs are explicitly different scopes.
-The C.15 loopback entrypoints and provider integration remain unchanged.
+The C.15 loopback entrypoints retain their scope; C.17 has a distinct policy.
 """
 import argparse
 import http.client
@@ -29,7 +29,9 @@ HOSTED = "HOSTED_NETNS"
 OWNER = "OWNER_VM"
 UIDS = {**n.UIDS, "native": n.UIDS["bao"], "floor": f15.UID}
 SRC = (*f15.SRC, "deployment/phase21c16_network.py",
-       "deployment/phase21c16_qualification.py", "tests/test_phase21c16_network.py")
+       "deployment/phase21c16_qualification.py", "tests/test_phase21c16_network.py",
+       "deployment/phase21c17_application.py", "deployment/phase21c17_qualification.py",
+       "tests/test_phase21c17_application.py")
 require = b.require
 
 

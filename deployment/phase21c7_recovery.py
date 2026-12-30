@@ -231,6 +231,29 @@ def verify(report,commit,report_pin,archive):
                    "independent_execution_attestation":False,**b.AUTHORITY})
 
 
+def configure_fixture_kv(call,*,attempts=50,sleep=time.sleep):
+    """Wait for the just-created KV v2 mount; never retry a mutation.
+
+    call is bound to the private fixture admin and exact native endpoint.
+    Only transient 400/404 on the config GET are tolerated. CAS must be
+    explicitly configured and read back before policies or credentials exist.
+    """
+    require(type(attempts) is int and 1<=attempts<=50,"bounded KV readiness")
+    path="/qe-provider/config"
+    for i in range(attempts):
+        status,obj=call("GET",path,None)
+        if status==200:
+            require(type(obj.get("data",{}).get("cas_required")) is bool,"KV v2 config shape")
+            break
+        require(status in (400,404),"unexpected KV readiness status "+str(status))
+        if i+1<attempts:sleep(.1)
+    else:raise ValueError("KV v2 config not ready")
+    status,_=call("POST",path,{"cas_required":True})
+    require(status in (200,204),"native CAS configuration refused")
+    status,obj=call("GET",path,None)
+    require(status==200 and obj.get("data",{}).get("cas_required") is True,"native CAS readback refused")
+
+
 def qualify(commit,binary,out,archive_output,recovery=None):
     from deployment import phase21_process_isolation as pi
     from deployment.phase21_openbao_fixture import call
@@ -376,7 +399,7 @@ def qualify(commit,binary,out,archive_output,recovery=None):
             if recovery is not None:recovery.wait_active(admin_ctx)
             api("PUT","/sys/audit/qe-file",admin,{"type":"file","options":{"file_path":str(audit),"log_raw":"false"}})
             api("POST","/sys/mounts/qe-provider",admin,{"type":"kv","options":{"version":"2"}})
-            api("POST","/qe-provider/config",admin,{"cas_required":True})
+            configure_fixture_kv(lambda method,path,data:call(admin_ctx,method,path,admin,data))
             for role,doc in plan(commit)["acl_documents"].items():
                 api("PUT","/sys/policies/acl/qe-"+role,admin,{"policy":canonical(doc)})
             api("POST","/sys/auth/cert",admin,{"type":"cert"})

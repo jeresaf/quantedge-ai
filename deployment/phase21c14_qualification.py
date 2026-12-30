@@ -99,9 +99,10 @@ class Fixture:
             if not p.exists():p.mkdir(mode=0o700)
             own_tree(p,n.UIDS["authority"])
         self.store=root/"native/store";self.store.mkdir(mode=0o700)
+        (root/"native/audit.jsonl").touch(mode=0o600,exist_ok=False)
         self.config=root/"native/server.hcl"
         self.config.write_text('disable_mlock = true\nui = false\ndisable_clustering = true\nunsafe_allow_api_audit_creation = true\n'
-          'api_addr = "https://127.0.0.1:'+str(n.PORT)+'"\nstorage "file" { path = "'+str(self.store)+'" }\n'
+          'api_addr = "https://127.0.0.1:'+str(n.PORT)+'"\nstorage "file" {\n path = "'+str(self.store)+'"\n}\n'
           'listener "tcp" {\n address = "127.0.0.1:'+str(n.PORT)+'"\n tls_cert_file = "'+str(native_pair[0])+
           '"\n tls_key_file = "'+str(native_pair[1])+'"\n tls_min_version = "tls13"\n tls_require_and_verify_client_cert = true\n'
           ' tls_client_ca_file = "'+str(self.public/"native-ca.pem")+'"\n}\n')
@@ -117,9 +118,13 @@ class Fixture:
         require(self.native is None,"native already running")
         log=(self.root/("bao-log-"+str(len(self.logs)))).open("wb");self.logs.append(log)
         self.native=subprocess.Popen(command_for(n.UIDS["bao"],self.exe,"server","-config",self.config),
-                                      stdout=log,stderr=log,env=self.env)
+                                      stdin=subprocess.DEVNULL,stdout=log,stderr=log,
+                                      cwd=self.root/"native",env=dict(self.env,HOME=str(self.root/"native")))
         for _ in range(150):
-            require(self.native.poll() is None,"OpenBao process exited")
+            if self.native.poll() is not None:
+                # Only pre-initialization logs: later starts may hold credentials.
+                diagnostic=Path(log.name).read_text(errors="replace")[-1800:] if first else ""
+                raise ValueError("OpenBao process exited: "+str(self.native.returncode)+" "+diagnostic)
             try:
                 status,d=n.transport(self.admin_ctx,self.m["native_server_pin"],"GET","/sys/health")
                 if status in (501,503):
